@@ -31,9 +31,10 @@ public struct NameLexiconEntry: Equatable, Sendable {
 ///
 /// Names an engine plausibly turns into **another spelling**: a brand that sounds
 /// like a common word, or whose spelling French does not predict. A name that is
-/// also an ordinary word spelled the same way (`Orange`, `Total`, `Free`) is left
-/// out on purpose — the finder never proposes a span that already spells the name
-/// (see `NameCandidateFinder`), so such an entry would cost nothing and do nothing.
+/// also an everyday word spelled the same way (`Orange`, `Total`, `Président`,
+/// `Signal`) is left out on purpose: the finder proposes a lowercase `orange`, so
+/// every dictation about fruit would pay a model call (about 0.6 s). A user who needs
+/// one adds it to their vocabulary.
 public enum NameLexicon {
 
     /// The hint given for a term of the user's own vocabulary, whose nature the app
@@ -135,6 +136,6 @@ public enum NameLexicon {
         .init(name: "Renault", hint: "marque de voitures"),
         .init(name: "Citroën", hint: "marque de voitures"),
         .init(name: "Tesla", hint: "marque de voitures"),
-        .init(name: "Toyota", hint: "marque de voitures"),
+        .init(name: "Toyota", hint: "marque de voitures")
     ]
 }

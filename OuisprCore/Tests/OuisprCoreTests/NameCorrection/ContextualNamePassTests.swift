@@ -36,7 +36,26 @@ final class ContextualNamePassTests: XCTestCase {
 
     func testANameAlreadySpelledIsNotACandidate() {
         XCTAssertEqual(candidates("Une bague Cartier."), [])
-        XCTAssertEqual(candidates("une bague cartier"), [])
+        XCTAssertEqual(candidates("Cartier a ouvert une boutique."), [])
+    }
+
+    func testTheNamesOwnLettersWrittenAnotherWayAreCandidates() {
+        // The shapes Parakeet writes: split, or in lowercase.
+        XCTAssertEqual(candidates("On passe chez le clerc ce soir."), ["le clerc→Leclerc"])
+        XCTAssertEqual(candidates("J'ai pris un long champ noir."), ["long champ→Longchamp"])
+        XCTAssertEqual(candidates("une bague cartier"), ["cartier→Cartier"])
+    }
+
+    func testAStretchOfSeveralWordsNeverSwallowsAWord() {
+        // `notion le` is one sound away from `Notion`; it must not replace the `le`.
+        XCTAssertEqual(candidates("J'ai noté dans notion le signal de départ."), ["notion→Notion"])
+    }
+
+    func testANewSpellingOfTheSoundIsTriedBeforeTheNamesOwnLetters() async {
+        let arbiter = ScriptedArbiter()
+        let text = "Note dans notion, puis chez le clerc et une bague quartier."
+        _ = await ContextualNamePass.run(text, lexicon: lexicon, arbiter: arbiter, budget: 10)
+        XCTAssertEqual(arbiter.asked.first?.withName, "Note dans notion, puis chez le clerc et une bague Cartier.")
     }
 
     func testAWordInsideALinkOrAnAddressIsNeverACandidate() {
@@ -107,7 +126,7 @@ final class ContextualNamePassTests: XCTestCase {
     // MARK: - Budget
 
     func testAShortDictationGetsTheFullBudget() {
-        XCTAssertEqual(PolishService.nameBudget(forCharacters: 60),
+        XCTAssertEqual(ContextualNamePass.budget(forCharacters: 60),
                        Double(ContextualNamePass.maximumCandidates) * ContextualNamePass.secondsPerCandidate,
                        accuracy: 0.001)
     }
@@ -115,7 +134,7 @@ final class ContextualNamePassTests: XCTestCase {
     func testTheTightestLengthStillLeavesOneCandidateButNotTwo() {
         // Around 375 characters the watchdog is at its floor while the polish is
         // already long: the narrowest point of the budget.
-        let budget = PolishService.nameBudget(forCharacters: 375)
+        let budget = ContextualNamePass.budget(forCharacters: 375)
         XCTAssertGreaterThanOrEqual(budget, ContextualNamePass.secondsPerCandidate)
         XCTAssertLessThan(budget, 2 * ContextualNamePass.secondsPerCandidate)
     }

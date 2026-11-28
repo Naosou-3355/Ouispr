@@ -10,8 +10,9 @@ public struct NameCandidate: Equatable, Sendable {
     public let spoken: String
     /// The name it may stand for.
     public let entry: NameLexiconEntry
-    /// 0 when the phonetic keys are equal, 1 when they are one edit apart. Lower is
-    /// tried first.
+    /// How strong the match is, lower first: 0 for a different spelling with the
+    /// same sound (`quartier`), 1 for the name's own letters written another way
+    /// (`le clerc`, `notion`), 2 for one sound apart (`cloud`). Lower is tried first.
     public let distance: Int
 }
 
@@ -23,14 +24,18 @@ public struct NameCandidate: Equatable, Sendable {
 /// - One to three words, joined by a single space or hyphen, none of them in a link,
 ///   an address or an identifier (`VocabularyFuzzyMatcher.words`, the same rule the
 ///   fuzzy vocabulary step applies: Alex's rule that a URL is never corrected).
-/// - **Not already the name**: a stretch whose letters are the name's letters is
-///   left alone. `orange` stays a candidate for nothing, which is why the lexicon
-///   leaves such names out.
+/// - **Not already the name**: only a stretch written exactly as the name is left
+///   alone. `le clerc`, `long champ` or a lowercase `notion` are the shapes Parakeet
+///   produces for `Leclerc`, `Longchamp` and `Notion`, so they are candidates — which
+///   is also why the lexicon leaves out names that are everyday words (`Orange`,
+///   `Total`): each would cost a model call on every dictation that uses the word.
 /// - The same **phonetic key** as the name (`SpellingSimilarity.phoneticKey`, which
-///   makes `quartier` and `Cartier` both `kartier`), or one edit apart when they
-///   start with the same sound and the longer has at least four (`klud` for `cloud`
-///   and `klod` for `Claude`, `apel` for `appel` and `apl` for `Apple`). Two keys of
-///   three sounds get no slack: at that length one edit reaches half the dictionary.
+///   makes `quartier` and `Cartier` both `kartier`), or, for a **single word**, one
+///   edit apart when they start with the same sound and the longer has at least four
+///   (`klud` for `cloud` and `klod` for `Claude`, `apel` for `appel` and `apl` for
+///   `Apple`). Two keys of three sounds get no slack: at that length one edit reaches
+///   half the dictionary. A stretch of several words gets none either, because one
+///   edit is what lets `notion le` pass for `Notion` and swallow the `le`.
 public enum NameCandidateFinder {
 
     /// The longest stretch compared, in words: `louis vuitton` is two, `van cleef
@@ -67,8 +72,13 @@ public enum NameCandidateFinder {
                 let skeleton = SpellingSimilarity.skeleton(spoken)
                 guard key.count >= minimumKey else { continue }
                 var best: NameCandidate?
-                for name in names where name.skeleton != skeleton {
-                    guard let distance = distance(key, name.key) else { continue }
+                for name in names where spoken != name.entry.name {
+                    guard var distance = distance(key, name.key) else { continue }
+                    // Slack is for one word only (see the type's notes).
+                    if distance > 0, length > 1 { continue }
+                    // Rank: a new spelling of the sound, then the name's own letters
+                    // written another way, then one sound apart.
+                    distance = distance > 0 ? 2 : (name.skeleton == skeleton ? 1 : 0)
                     if best == nil || distance < (best?.distance ?? .max) {
                         best = NameCandidate(range: range, spoken: spoken, entry: name.entry, distance: distance)
                     }

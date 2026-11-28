@@ -82,6 +82,47 @@ public enum ContextualNamePass {
         return Outcome(text: String(output), candidates: found.count, asked: asked, replaced: accepted.count)
     }
 
+    // MARK: - Inside the polish
+
+    /// The pass as `PolishService.polish` runs it, before anything else reads the
+    /// text: when there is a model (`arbiter` non-nil) and the polish is switched on
+    /// (the pass is part of the processing the user turned on), within what the
+    /// keyboard's watchdog leaves (`budget(forCharacters:)`). Logs counters, never
+    /// words.
+    public static func runBeforePolish(_ raw: String,
+                                       arbiter: NameArbiter?,
+                                       polishEnabled: Bool) async -> String {
+        guard let arbiter, polishEnabled else { return raw }
+        let budget = budget(forCharacters: raw.count)
+        let userTerms = VocabularyAvailability.isEntitled
+            ? VocabularyStore.loadEntries().filter(\.isEnabled).map(\.term)
+            : []
+        let start = Date()
+        let outcome = await run(raw, lexicon: NameLexicon.entries(userTerms: userTerms),
+                                arbiter: arbiter, budget: budget)
+        if outcome.candidates > 0 {
+            let elapsed = Int(Date().timeIntervalSince(start) * 1000)
+            PersistentLog.log(.diagnosticProbe(
+                component: "ContextualNamePass", instanceID: "polish", action: "ran",
+                details: "candidates=\(outcome.candidates) asked=\(outcome.asked) "
+                    + "replaced=\(outcome.replaced) ms=\(elapsed) budgetMs=\(Int(budget * 1000))"
+            ))
+        }
+        return outcome.text
+    }
+
+    /// The time the pass may take on an input of `characters`: what the keyboard's
+    /// watchdog (`PolishTimeBudget`) leaves once the polish's expected duration and
+    /// #573's safety margin are set aside, capped at `maximumCandidates`. The
+    /// narrowest point is around 375 characters, where the watchdog sits on its 15 s
+    /// floor while the polish is already long: about 1.4 s, one candidate.
+    public static func budget(forCharacters characters: Int) -> TimeInterval {
+        let ceiling = PolishTimeBudget.generationCeiling(forCharacters: characters)
+        let polish = Double(max(0, characters)) * SmartModeListCheck.expectedSecondsPerCharacter
+        let left = ceiling - polish - SmartModeListCheck.safetyMargin
+        return max(0, min(Double(maximumCandidates) * secondsPerCandidate, left))
+    }
+
     /// The sentence holding `range`: from the previous `.`, `!`, `?`, `…` or line break
     /// to the next one, inclusive of the closing mark. The model judges one sentence,
     /// which keeps the prompt short and the context relevant.
