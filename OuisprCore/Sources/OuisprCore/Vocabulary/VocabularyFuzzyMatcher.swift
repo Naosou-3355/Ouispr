@@ -379,7 +379,7 @@ public enum VocabularyFuzzyMatcher {
 
     /// Whether the word sits inside something that is not prose: next to a link mark,
     /// or joined to another word by a dot (`ouisper.com`, `node.js`).
-    static func touchesALink(_ range: Range<Int>, in characters: [Character]) -> Bool {
+    private static func touchesALink(_ range: Range<Int>, in characters: [Character]) -> Bool {
         if range.lowerBound > 0 {
             let before = characters[range.lowerBound - 1]
             if linkMarks.contains(before) { return true }

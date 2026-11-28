@@ -1582,17 +1582,6 @@
         }
       }
     },
-    "e.g. ring, watch, jewel" : {
-      "comment" : "Placeholder of the context words field in the vocabulary sheet.",
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ex. bague, montre, bijou"
-          }
-        }
-      }
-    },
     "Finished" : {
       "comment" : "Recording screen stage label once the text is ready (design V2).",
       "localizations" : {
@@ -1707,28 +1696,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Plus ancien"
-          }
-        }
-      }
-    },
-    "Only near these words" : {
-      "comment" : "Section header above the context words field.",
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Seulement près de ces mots"
-          }
-        }
-      }
-    },
-    "Optional, separated by commas. When filled, Ouispr replaces only if one of these words is within ten words. Use it when what Ouispr writes is also a real word." : {
-      "comment" : "Footer under the context words field.",
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Facultatif, séparés par des virgules. Si rempli, Ouispr ne remplace que si l’un de ces mots est à moins de dix mots. Utile quand ce que Ouispr écrit est aussi un vrai mot."
           }
         }
       }
@@ -2447,17 +2414,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Rappels"
-          }
-        }
-      }
-    },
-    "Replaces: %@, near: %@" : {
-      "comment" : "Vocabulary row subtitle for a conditional term; %1$@ the variants, %2$@ the context words.",
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Remplace : %1$@, près de : %2$@"
           }
         }
       }

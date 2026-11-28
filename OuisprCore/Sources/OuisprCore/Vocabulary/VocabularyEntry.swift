@@ -69,12 +69,11 @@ public struct VocabularyEntry: Codable, Identifiable, Equatable, Sendable {
     /// Words that must appear near a match for a variant to apply, or empty for an
     /// unconditional replacement — which is every entry stored so far.
     ///
-    /// Read by `VocabularyReplacer` since lot 1.12: a variant of an entry with
-    /// context words applies only when one of them sits within ten words of it
-    /// (`VocabularyReplacer.contextAllows`). That is what lets « quartier » become
-    /// « Cartier » next to « bague » and stay « quartier » everywhere else. The
-    /// fuzzy step never needs it: it never rewrites a dictionary word, and a word
-    /// that needs a context is, by definition, a real word.
+    /// **Stored, not yet read for matching** (lot 1.10). It exists now so the file
+    /// format carries it before anything depends on it: an entry written by a build
+    /// that knows the field must still decode in one that does not, and the reverse.
+    /// `VocabularyReplacer` carries it on its rules and ignores it until the
+    /// conditional rule is designed.
     public let contextWords: [String]
 
     /// Where an entry came from, or nil for one stored before lot 1.10 (which were
@@ -221,11 +220,6 @@ public struct VocabularyEntry: Codable, Identifiable, Equatable, Sendable {
     /// The variants as the add sheet writes them: one comma-separated line.
     public var variantsLine: String {
         variants.joined(separator: ", ")
-    }
-
-    /// The context words as the edit sheet writes them: one comma-separated line.
-    public var contextLine: String {
-        contextWords.joined(separator: ", ")
     }
 
     /// Split a comma-separated line into candidate variants.
