@@ -22,6 +22,8 @@
 		AA512071 /* VocabularySuggestionsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA512171 /* VocabularySuggestionsView.swift */; };
 		AA512079 /* VocabularyPairReviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA512179 /* VocabularyPairReviewView.swift */; };
 		AA512072 /* VocabularySuggestionDictionary.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA512172 /* VocabularySuggestionDictionary.swift */; };
+		AA120004 /* VocabularyLearningNotice.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA120003 /* VocabularyLearningNotice.swift */; };
+		AA120006 /* VocabularyLearnedSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA120005 /* VocabularyLearnedSection.swift */; };
 		SS000009 /* PaywallPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = SS100009 /* PaywallPresentation.swift */; };
 		PS250000001 /* ProSheen.swift in Sources */ = {isa = PBXBuildFile; fileRef = PS250100001 /* ProSheen.swift */; };
 		DC250000001 /* DictationRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC250100001 /* DictationRow.swift */; };
@@ -79,6 +81,7 @@
 		AA361010 /* KeyboardSmartModeFan.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA361009 /* KeyboardSmartModeFan.swift */; };
 		AA637002 /* KeyboardVoiceNotes.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA637001 /* KeyboardVoiceNotes.swift */; };
 		AA110002 /* KeyboardVocabularyPill.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA110001 /* KeyboardVocabularyPill.swift */; };
+		AA120002 /* KeyboardVocabularyRetouch.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA120001 /* KeyboardVocabularyRetouch.swift */; };
 		AA423004 /* SmartModeDisplayName.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA423003 /* SmartModeDisplayName.swift */; };
 		AA423002 /* SmartModeDisplayName.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA423001 /* SmartModeDisplayName.swift */; };
 		AA000050 /* ModelManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA100050 /* ModelManager.swift */; };
@@ -324,6 +327,7 @@
 		AA361009 /* KeyboardSmartModeFan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardSmartModeFan.swift; sourceTree = "<group>"; };
 		AA637001 /* KeyboardVoiceNotes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardVoiceNotes.swift; sourceTree = "<group>"; };
 		AA110001 /* KeyboardVocabularyPill.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardVocabularyPill.swift; sourceTree = "<group>"; };
+		AA120001 /* KeyboardVocabularyRetouch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardVocabularyRetouch.swift; sourceTree = "<group>"; };
 		AA423003 /* SmartModeDisplayName.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmartModeDisplayName.swift; sourceTree = "<group>"; };
 		AA423001 /* SmartModeDisplayName.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmartModeDisplayName.swift; sourceTree = "<group>"; };
 		AA100201 /* ObjCExceptionCatcher.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ObjCExceptionCatcher.h; sourceTree = "<group>"; };
@@ -444,6 +448,8 @@
 		AA512171 /* VocabularySuggestionsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VocabularySuggestionsView.swift; sourceTree = "<group>"; };
 		AA512179 /* VocabularyPairReviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VocabularyPairReviewView.swift; sourceTree = "<group>"; };
 		AA512172 /* VocabularySuggestionDictionary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VocabularySuggestionDictionary.swift; sourceTree = "<group>"; };
+		AA120003 /* VocabularyLearningNotice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VocabularyLearningNotice.swift; sourceTree = "<group>"; };
+		AA120005 /* VocabularyLearnedSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VocabularyLearnedSection.swift; sourceTree = "<group>"; };
 		SS100009 /* PaywallPresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaywallPresentation.swift; sourceTree = "<group>"; };
 		PS250100001 /* ProSheen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProSheen.swift; sourceTree = "<group>"; };
 		DC250100001 /* DictationRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationRow.swift; sourceTree = "<group>"; };
@@ -628,6 +634,7 @@
 				AA361009 /* KeyboardSmartModeFan.swift */,
 				AA637001 /* KeyboardVoiceNotes.swift */,
 				AA110001 /* KeyboardVocabularyPill.swift */,
+				AA120001 /* KeyboardVocabularyRetouch.swift */,
 				AA423001 /* SmartModeDisplayName.swift */,
 				AA361005 /* TextProxyIdentity.h */,
 				AA023005 /* HostArbiterActivation.h */,
@@ -769,6 +776,8 @@
 				AA512171 /* VocabularySuggestionsView.swift */,
 				AA512179 /* VocabularyPairReviewView.swift */,
 				AA512172 /* VocabularySuggestionDictionary.swift */,
+				AA120003 /* VocabularyLearningNotice.swift */,
+				AA120005 /* VocabularyLearnedSection.swift */,
 				SS100009 /* PaywallPresentation.swift */,
 				PS250100001 /* ProSheen.swift */,
 				DC250100001 /* DictationRow.swift */,
@@ -1442,6 +1451,8 @@
 				AA512071 /* VocabularySuggestionsView.swift in Sources */,
 				AA512079 /* VocabularyPairReviewView.swift in Sources */,
 				AA512072 /* VocabularySuggestionDictionary.swift in Sources */,
+				AA120004 /* VocabularyLearningNotice.swift in Sources */,
+				AA120006 /* VocabularyLearnedSection.swift in Sources */,
 				SS000009 /* PaywallPresentation.swift in Sources */,
 				PS250000001 /* ProSheen.swift in Sources */,
 				DC250000001 /* DictationRow.swift in Sources */,
@@ -1477,6 +1488,7 @@
 				AA361010 /* KeyboardSmartModeFan.swift in Sources */,
 				AA637002 /* KeyboardVoiceNotes.swift in Sources */,
 				AA110002 /* KeyboardVocabularyPill.swift in Sources */,
+				AA120002 /* KeyboardVocabularyRetouch.swift in Sources */,
 				AA423002 /* SmartModeDisplayName.swift in Sources */,
 				AA361002 /* TextProxyIdentity.m in Sources */,
 				AA023004 /* HostArbiterActivation.m in Sources */,

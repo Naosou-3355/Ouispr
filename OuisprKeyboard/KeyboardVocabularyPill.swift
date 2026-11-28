@@ -161,5 +161,7 @@ extension KeyboardViewController {
             textDocumentProxy.selectedText,
             isSecure: textDocumentProxy.isSecureTextEntry ?? false
         )
+        // A dictation being watched for a corrected word (lot 1.11).
+        refreshVocabularyRetouch()
     }
 }

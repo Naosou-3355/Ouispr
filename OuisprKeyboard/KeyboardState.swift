@@ -356,7 +356,8 @@ class KeyboardState: ObservableObject {
     /// Called after transcription text is inserted into the text field.
     /// KeyboardViewController sets this to trigger a SuggestionState update
     /// so the suggestion bar shows completions for the last dictated word.
-    var onTranscriptionInserted: (() -> Void)?
+    /// Receives the inserted text, which automatic learning watches (lot 1.11).
+    var onTranscriptionInserted: ((String) -> Void)?
 
     /// Opens a URL from the keyboard extension using NSExtensionContext.
     /// WHY extensionContext: This is the Apple-documented API for app extensions
@@ -885,7 +886,7 @@ class KeyboardState: ObservableObject {
         PersistentLog.log(.keyboardTextInserted)
         dictationInsertedCount += 1
         HapticFeedback.textInserted()
-        onTranscriptionInserted?()
+        onTranscriptionInserted?(transcription)
 
         // Reset state to idle.
         // WHY explicit stopWatchdog: refreshFromDefaults() in the caller may have read

@@ -105,14 +105,22 @@ struct VocabularyListView: View {
                 // it named the polish prompt, which #536 measured as doing nothing.
                 // A replacement is what the feature does, so it is what the footer
                 // describes.
+                //
+                // Only when some entry has a variant: under a list of terms saved on
+                // their own, « these variants » named nothing on screen.
                 if writeFailed {
                     Text("Could not save. Your device may be out of storage.")
                         .foregroundColor(.red)
-                } else {
+                } else if store.entries.contains(where: \.hasVariants) {
                     Text("When Ouispr writes one of these variants, it is replaced by your spelling.")
                 }
             }
             .proFeatureContent(isAvailable: isAvailable)
+
+            // What automatic learning stored, with a one-tap cancel (lot 1.11). Not
+            // dimmed with the rest: taking a pair back is a removal, and removals stay
+            // open whatever the switch or the entitlement.
+            VocabularyLearnedSection()
 
             Section {
                 Button {
@@ -169,6 +177,9 @@ struct VocabularyListView: View {
         // Terms added from the keyboard's pill since the app last came forward
         // (lot 1.10): the list shows them, and an undo there takes one back.
         .onAppear { store.drainKeyboardInbox() }
+        // A learned variant the user removed here (a deleted row, Reset) leaves
+        // « Appris automatiquement » at once, and is not learned again (lot 1.11).
+        .onChange(of: store.entries) { VocabularyLearner.shared.pruneVanished() }
         .toolbar {
             if !store.isEmpty {
                 EditButton()

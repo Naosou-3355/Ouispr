@@ -107,6 +107,9 @@ Every ID in this map, in one table: the 19 features first, then their 120 sub-fe
 | `vocabulary.term-variants` | Pro | non |
 | `vocabulary.apply` | Pro | non |
 | `vocabulary.toggle` | Pro | non |
+| `vocabulary.auto-learn` | Pro | oui |
+| `vocabulary.auto-learn.notice` | Pro | non |
+| `vocabulary.auto-learn.cancel` | Pro | non |
 | `vocabulary.keyboard-add.offer` | Gratuit | non |
 | `vocabulary.keyboard-add.added` | Gratuit | non |
 | `vocabulary.keyboard-add.undo` | Gratuit | non |

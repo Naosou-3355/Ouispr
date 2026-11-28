@@ -1112,6 +1112,17 @@
         }
       }
     },
+    "Cancel %@ → %@" : {
+      "comment" : "VoiceOver label of the cancel button on a learned vocabulary pair; %1$@ is what Ouispr wrote, %2$@ the user's spelling.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Annuler %1$@ → %2$@"
+          }
+        }
+      }
+    },
     "Change" : {
       "comment" : "Onboarding language screen: opens the menu of languages (#675).",
       "localizations" : {
@@ -1604,6 +1615,17 @@
         }
       }
     },
+    "Learned automatically" : {
+      "comment" : "Vocabulary screen: header of the pairs Ouispr learned from the user's corrections (lot 1.11).",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appris automatiquement"
+          }
+        }
+      }
+    },
     "Listening" : {
       "comment" : "Recording screen stage label while the microphone is open (design V2).",
       "localizations" : {
@@ -1719,6 +1741,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ouispr vous attend dans le clavier de chaque app. Pour dicter, ouvrez l’app Ouispr."
+          }
+        }
+      }
+    },
+    "Ouispr learned: %@ → %@" : {
+      "comment" : "Automatic vocabulary learning notice, shown once when the app comes forward; %1$@ is what Ouispr wrote, %2$@ the user's spelling.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouispr a appris : %1$@ → %2$@"
+          }
+        }
+      }
+    },
+    "Ouispr learned: %@ → %@ (+%lld)" : {
+      "comment" : "Automatic vocabulary learning notice; %1$@ is what Ouispr wrote, %2$@ the user's spelling, %3$lld how many more pairs were learned at the same time.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouispr a appris : %1$@ → %2$@ (+%3$lld)"
+          }
+        }
+      }
+    },
+    "Ouispr learns a correction once you have made it in two dictations. Cancel one and it is never learned again." : {
+      "comment" : "Vocabulary screen: footer of « Learned automatically ».",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouispr apprend une correction dès que vous l’avez faite dans deux dictées. Annulez-la et elle ne sera plus jamais apprise."
           }
         }
       }

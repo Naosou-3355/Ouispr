@@ -439,6 +439,9 @@ struct OuisprApp: App {
                 )) { _ in
                     VocabularyStore.shared.drainKeyboardInbox()
                 }
+                // Automatic vocabulary learning (lot 1.11): counts the keyboard's
+                // observations as the app comes forward, says once what it learned.
+                .vocabularyLearningNotice()
                 .onReceive(NotificationCenter.default.publisher(
                     for: UIApplication.protectedDataDidBecomeAvailableNotification
                 )) { _ in

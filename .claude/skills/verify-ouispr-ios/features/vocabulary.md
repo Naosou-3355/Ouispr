@@ -3,7 +3,7 @@
 - **ID:** `vocabulary`
 - **Tier:** Free terms, Pro suggestions (Pro offer, 25 Nov 2026)
 - **Targets:** OuisprApp + OuisprCore
-- **Screens:** `app.pro.vocabulary`, `app.pro.vocabulary.term-editor`, `app.pro.vocabulary.suggestions`, `app.pro.vocabulary.pair-review`, `app.onboarding.vocabulary-scene` — see [screens.md](screens.md)
+- **Screens:** `app.pro.vocabulary`, `app.pro.vocabulary.term-editor`, `app.pro.vocabulary.suggestions`, `app.pro.vocabulary.pair-review`, `app.pro.vocabulary.learned`, `app.vocabulary.learned-notice`, `app.onboarding.vocabulary-scene` — see [screens.md](screens.md)
 
 ## Sub-features
 
@@ -16,6 +16,10 @@
 - `vocabulary.apply`: Terms are applied to every transcription.
 - `vocabulary.toggle`: « Vocabulaire » on/off switch.
 - Adding from the keyboard's pill on a selected word is its own feature: [`vocabulary.keyboard-add`](vocabulary.keyboard-add.md).
+- `vocabulary.auto-learn` (Pro, lot 1.11): silent automatic learning. A correction « X → Y » becomes an entry (term `Y`, variant `X`, origin `learned`) — or a variant of the stored term `Y` — once the same correction of the same engine spelling is seen in **two different dictations** (`VocabularyLearningLedger.requiredDictations`). Evidence: a « Bonne version » saved in Collecte de dictées (aligned against the sample's `raw`), and a word of a dictation retouched in the keyboard within 60 s, same field (`VocabularyLearningInbox`, drained when the app comes forward). Only a close spelling of the same word (1–3 words a side), never a link, an e-mail, a number, punctuation alone, a swap between two dictionary words, or a capital at the start of a sentence; a case fix of a proper noun (`ouispr` → `Ouispr`) is learned. Conflicting corrections learn nothing until one has strictly more dictations.
+- `vocabulary.auto-learn.notice`: the next time the app is in front after learning, a glass capsule at the top « Ouispr a appris : X → Y » (« (+n) » when several), 4 s, a tap dismisses it, shown once (id `vocabulary.learned.notice`). Asks nothing.
+- `vocabulary.auto-learn.cancel`: section « Appris automatiquement » under « Vos termes » (id `vocabulary.learned.section`), one row « X → Y » per learned pair with « Annuler » (id `vocabulary.learned.cancel.<X>`). Annuler removes the variant (the entry too when learning created it) and the pair is never learned again (ignore list key `learned|x→Y`). A learned variant deleted by hand, or by « Réinitialiser le vocabulaire », counts as cancelled.
+- The list's footer « Quand Ouispr écrit l’une de ces variantes… » shows only when at least one term has a variant (lot 1.11 fix).
 - `vocabulary.settings-entry`: Réglages → « Vocabulaire » (id `settings.vocabulary`), the free way in. Without Pro, « Analyser mes transcriptions » carries a « Pro » mark and opens the Pro window on « Votre vocabulaire ».
 
 ## How to get to it (user POV)
@@ -193,7 +197,29 @@ $D tap-label OK
 $D wait-label "Remplace : cloud code"                 # no longer « En attente d’erreurs à corriger »
 ```
 
+### Automatic learning (`vocabulary.auto-learn`)
+
+Seeded, like the variants above: two observations in the keyboard's inbox, then the app brought forward. Use the `seed`/`open_vocabulary` helpers above (with `seed "Claude Code=" ""` to start from one unrelated term).
+
+```bash
+mkdir -p "$GROUP_DIR/VocabularyLearningInbox"
+for k in a1 b2; do
+  printf '{"dictationKey":"%s","date":"2026-11-28T10:00:0%sZ","observations":[{"source":"ouisper","target":"Ouispr","dictationKey":"%s"}]}' \
+    "$k" "${k#?}" "$k" > "$GROUP_DIR/VocabularyLearningInbox/$k.json"
+done
+$D relaunch -AppleLanguages '(fr)' -AppleLocale fr_FR
+$D wait-id vocabulary.learned.notice 10          # « Ouispr a appris : ouisper → Ouispr »
+$E vocabulary-learned-notice
+open_vocabulary
+$D wait-id vocabulary.learned.section
+$E vocabulary-learned
+$D tap-id vocabulary.learned.cancel.ouisper      # the entry Ouispr goes, never relearned
+variants                                         # → {'Claude Code': []}
+```
+
 ## Gotchas
+
+- **Automatic learning, iPhone only:** the keyboard half (a dictation typed by the keyboard, then a word of it retouched in a real host field) needs a real dictation and a host's real context around the caret; the seeded recipe proves the app half only. Hosts give a bounded context: a dictation over 60 words, or under 3, is not watched.
 
 - **Not drivable in the simulator:** whether a term actually fixes a transcription (needs a recording). FluidAudio's vocabulary boosting is English-only; the French correction path is the post-pass.
 - Suggestions stay empty without history. A seeded History proves the screens and the store writes, not whether real dictations produce rows worth adding: that go/no-go is on Pierre's iPhone, on his own History.

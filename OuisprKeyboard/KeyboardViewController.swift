@@ -345,11 +345,13 @@ class KeyboardViewController: UIInputViewController {
         // --- 7. Wire post-transcription suggestion refresh ---
         // After dictation inserts text, update the suggestion bar with completions
         // for the last word of the transcription.
-        KeyboardState.shared.onTranscriptionInserted = { [weak self] in
+        KeyboardState.shared.onTranscriptionInserted = { [weak self] transcription in
             guard let self = self else { return }
             let context = self.textDocumentProxy.documentContextBeforeInput
             self.suggestionState.updateAsync(context: context)
             self.bridge?.updateCapitalization()
+            // Watched for a corrected word, for automatic learning (lot 1.11).
+            KeyboardVocabularyRetouch.shared.dictationInserted(transcription)
         }
 
         // --- 8. Wire post-undo cleanup (#266) ---

@@ -87,7 +87,8 @@ public struct VocabularyEntry: Codable, Identifiable, Equatable, Sendable {
         case manual
         /// Added from the keyboard's « Ajouter au vocabulaire » pill.
         case keyboard
-        /// Accepted from the History suggestions (#512).
+        /// Accepted from the History suggestions (#512), or stored by automatic
+        /// learning from the user's corrections (lot 1.11, `VocabularyLearner`).
         case learned
     }
 
