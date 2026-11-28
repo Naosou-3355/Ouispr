@@ -625,6 +625,8 @@ class KeyboardState: ObservableObject {
     func requestStop() {
         let tapTime = Date()
         logProbe("requestStop", details: sessionDetails())
+        // The keyboard's own dictation (Ouispr Beta): nothing to tell the app.
+        if MainActor.assumeIsolated({ InKeyboardDictation.shared.stop() }) { return }
 
         // A stop tapped by a keyboard that never started this dictation (#261). The
         // line is written whatever comes next, because two taps used to produce
@@ -663,6 +665,8 @@ class KeyboardState: ObservableObject {
     /// while the Darwin notification tells the app to clean up its side.
     func requestCancel() {
         logProbe("requestCancel", details: sessionDetails())
+        // The keyboard's own dictation (Ouispr Beta) resets everything itself.
+        if MainActor.assumeIsolated({ InKeyboardDictation.shared.cancel() }) { return }
         defaults.set(true, forKey: SharedKeys.cancelRequested)
         defaults.synchronize()
         DarwinNotificationCenter.post(DarwinNotificationName.cancelRecording)
@@ -1451,6 +1455,11 @@ class KeyboardState: ObservableObject {
             KeyboardPolishCoordinator.shared.prewarm()
         }
 
+        // Ouispr Beta: a cold app no longer means opening it. The keyboard records and
+        // transcribes this tap itself (`InKeyboardDictation`), before the preparation
+        // hand-off below, which is about the app's model and not used by that path.
+        if takeTapInKeyboardIfPossible() { return }
+
         // Issue #262: a model load is now a prepare-only handoff. Opening Ouispr
         // lets the app show truthful preparation feedback instead of leaving the
         // user with a refusal message in the keyboard. The app still prevents a
@@ -1499,32 +1508,39 @@ class KeyboardState: ObservableObject {
             guard let self = self else { return }
             let elapsedMs = Int(Date().timeIntervalSince(darwinPostTime) * 1000)
             if self.dictationStatus == .requested {
-                if let deferral = self.preparationDeferral() {
-                    self.forceResetToIdle()
-                    self.deferRecordingForModelPreparation(
-                        reason: "model became unready before fallback URL (\(deferral))"
-                    )
-                    return
-                }
                 PersistentLog.log(.coldStartDarwinFallback(
                     elapsedMs: elapsedMs,
                     status: self.dictationStatus.rawValue
                 ))
-                self.logProbe("fallbackOpenURL", details: self.sessionDetails())
-                // App didn't respond — not running. Open URL to launch it.
-                //
-                // The host resolved at the tap rides along as `&hostId=` (#23), and is
-                // consumed here so it cannot be reused by a later hand-off. A nil host
-                // simply omits the parameter and the app shows the swipe-back overlay,
-                // which is what it does today.
-                let hostId = self.pendingHostId
-                self.pendingHostId = nil
-                guard let url = KeyboardDictationURL.dictationURL(intent: .record, hostId: hostId) else {
-                    return
-                }
-                self.openOuisprURL(url)
+                self.fallBackToOpeningApp(reason: "darwin-unanswered")
             }
         }
+    }
+
+    /// Today's path for a tap nobody in the background took: open OuisprApp to record,
+    /// or on its preparation screen when its model is not ready. Called by the 500 ms
+    /// fallback above and by the in-keyboard path's safety net (Ouispr Beta).
+    func fallBackToOpeningApp(reason: String) {
+        if let deferral = preparationDeferral() {
+            forceResetToIdle()
+            deferRecordingForModelPreparation(
+                reason: "model became unready before fallback URL (\(deferral))"
+            )
+            return
+        }
+        logProbe("fallbackOpenURL", details: "reason=\(reason) \(sessionDetails())")
+        // App didn't respond — not running. Open URL to launch it.
+        //
+        // The host resolved at the tap rides along as `&hostId=` (#23), and is
+        // consumed here so it cannot be reused by a later hand-off. A nil host
+        // simply omits the parameter and the app shows the swipe-back overlay,
+        // which is what it does today.
+        let hostId = pendingHostId
+        pendingHostId = nil
+        guard let url = KeyboardDictationURL.dictationURL(intent: .record, hostId: hostId) else {
+            return
+        }
+        openOuisprURL(url)
     }
 
     /// Open Ouispr without creating a recording request. The user explicitly
@@ -1971,6 +1987,34 @@ extension KeyboardState {
         )
         guard decision == .presentPreparation else { return nil }
         return loadState == .loading ? "loading" : "cold-cache"
+    }
+}
+
+// MARK: - Dictation inside the keyboard (Ouispr Beta)
+
+extension KeyboardState {
+
+    /// Take this tap in the keyboard when the app cannot record it from the background
+    /// (`InKeyboardDictationPolicy.route`). Returns true when the tap is handled: recorded
+    /// here, or refused for the microphone. False leaves today's path to run.
+    func takeTapInKeyboardIfPossible() -> Bool {
+        MainActor.assumeIsolated {
+            let dictation = InKeyboardDictation.shared
+            switch dictation.route(for: self) {
+            case .app:
+                return false
+            case .microphoneDenied:
+                dictation.refuseForMicrophone()
+                return true
+            case .inKeyboard:
+                activeSessionID = String(UUID().uuidString.prefix(8))
+                logProbe("startRecording", details: "route=inKeyboard \(sessionDetails())")
+                PersistentLog.log(.keyboardMicTapped)
+                markRequested()
+                dictation.start(for: self)
+                return true
+            }
+        }
     }
 }
 

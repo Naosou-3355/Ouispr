@@ -47,6 +47,7 @@
 		AA000361 /* DictationHandoff.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA100361 /* DictationHandoff.swift */; };
 		AA000428 /* DictationCoordinator+ModelLoad.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA100428 /* DictationCoordinator+ModelLoad.swift */; };
 		AA000775 /* DictationCoordinator+SessionActivation.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA100775 /* DictationCoordinator+SessionActivation.swift */; };
+		AA9D0204 /* InKeyboardSpeechAssets.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA9D0104 /* InKeyboardSpeechAssets.swift */; };
 		AA00F801 /* HostReturnNavigator.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA10F801 /* HostReturnNavigator.swift */; };
 		RR260000001 /* DictationCoordinator+RecordingReadiness.swift in Sources */ = {isa = PBXBuildFile; fileRef = RR260100001 /* DictationCoordinator+RecordingReadiness.swift */; };
 		AA000380 /* DictationCoordinator+WarmEngineTimeout.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA100380 /* DictationCoordinator+WarmEngineTimeout.swift */; };
@@ -54,6 +55,9 @@
 		AA000007 /* KeyboardState.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA10000B /* KeyboardState.swift */; };
 		AA0000F7 /* KeyboardLifecycleProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1000F6 /* KeyboardLifecycleProbe.swift */; };
 		AA023002 /* HostAppResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA023001 /* HostAppResolver.swift */; };
+		AA9D0201 /* InKeyboardDictation.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA9D0101 /* InKeyboardDictation.swift */; };
+		AA9D0202 /* InKeyboardWebCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA9D0102 /* InKeyboardWebCapture.swift */; };
+		AA9D0203 /* InKeyboardRecognizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA9D0103 /* InKeyboardRecognizer.swift */; };
 		AA483002 /* KeyboardCallGuard.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA483001 /* KeyboardCallGuard.swift */; };
 		AA000008 /* MicButtonDisabled.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA10000C /* MicButtonDisabled.swift */; };
 		AA000010 /* OuisprCore in Frameworks */ = {isa = PBXBuildFile; productRef = AA900010 /* OuisprCore */; };
@@ -293,6 +297,7 @@
 		AA100361 /* DictationHandoff.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationHandoff.swift; sourceTree = "<group>"; };
 		AA100428 /* DictationCoordinator+ModelLoad.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "DictationCoordinator+ModelLoad.swift"; sourceTree = "<group>"; };
 		AA100775 /* DictationCoordinator+SessionActivation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "DictationCoordinator+SessionActivation.swift"; sourceTree = "<group>"; };
+		AA9D0104 /* InKeyboardSpeechAssets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InKeyboardSpeechAssets.swift; sourceTree = "<group>"; };
 		AA10F801 /* HostReturnNavigator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HostReturnNavigator.swift; sourceTree = "<group>"; };
 		RR260100001 /* DictationCoordinator+RecordingReadiness.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "DictationCoordinator+RecordingReadiness.swift"; sourceTree = "<group>"; };
 		AA100380 /* DictationCoordinator+WarmEngineTimeout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "DictationCoordinator+WarmEngineTimeout.swift"; sourceTree = "<group>"; };
@@ -300,6 +305,9 @@
 		AA10000B /* KeyboardState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardState.swift; sourceTree = "<group>"; };
 		AA1000F6 /* KeyboardLifecycleProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardLifecycleProbe.swift; sourceTree = "<group>"; };
 		AA023001 /* HostAppResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HostAppResolver.swift; sourceTree = "<group>"; };
+		AA9D0101 /* InKeyboardDictation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InKeyboardDictation.swift; sourceTree = "<group>"; };
+		AA9D0102 /* InKeyboardWebCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InKeyboardWebCapture.swift; sourceTree = "<group>"; };
+		AA9D0103 /* InKeyboardRecognizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InKeyboardRecognizer.swift; sourceTree = "<group>"; };
 		AA483001 /* KeyboardCallGuard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardCallGuard.swift; sourceTree = "<group>"; };
 		AA10000C /* MicButtonDisabled.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MicButtonDisabled.swift; sourceTree = "<group>"; };
 		AA100030 /* InputView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InputView.swift; sourceTree = "<group>"; };
@@ -585,6 +593,7 @@
 				AA423003 /* SmartModeDisplayName.swift */,
 				AA100428 /* DictationCoordinator+ModelLoad.swift */,
 				AA100775 /* DictationCoordinator+SessionActivation.swift */,
+				AA9D0104 /* InKeyboardSpeechAssets.swift */,
 				AA10F801 /* HostReturnNavigator.swift */,
 				RR260100001 /* DictationCoordinator+RecordingReadiness.swift */,
 				AA100380 /* DictationCoordinator+WarmEngineTimeout.swift */,
@@ -620,6 +629,9 @@
 				AA10000B /* KeyboardState.swift */,
 				AA1000F6 /* KeyboardLifecycleProbe.swift */,
 				AA023001 /* HostAppResolver.swift */,
+				AA9D0101 /* InKeyboardDictation.swift */,
+				AA9D0102 /* InKeyboardWebCapture.swift */,
+				AA9D0103 /* InKeyboardRecognizer.swift */,
 				AA483001 /* KeyboardCallGuard.swift */,
 				AA361003 /* KeyboardPolishCoordinator.swift */,
 				AA361007 /* KeyboardPolishStage.swift */,
@@ -1344,6 +1356,7 @@
 				AA423004 /* SmartModeDisplayName.swift in Sources */,
 				AA000428 /* DictationCoordinator+ModelLoad.swift in Sources */,
 				AA000775 /* DictationCoordinator+SessionActivation.swift in Sources */,
+				AA9D0204 /* InKeyboardSpeechAssets.swift in Sources */,
 				AA00F801 /* HostReturnNavigator.swift in Sources */,
 				RR260000001 /* DictationCoordinator+RecordingReadiness.swift in Sources */,
 				AA000380 /* DictationCoordinator+WarmEngineTimeout.swift in Sources */,
@@ -1468,6 +1481,9 @@
 				AA000007 /* KeyboardState.swift in Sources */,
 				AA0000F7 /* KeyboardLifecycleProbe.swift in Sources */,
 				AA023002 /* HostAppResolver.swift in Sources */,
+				AA9D0201 /* InKeyboardDictation.swift in Sources */,
+				AA9D0202 /* InKeyboardWebCapture.swift in Sources */,
+				AA9D0203 /* InKeyboardRecognizer.swift in Sources */,
 				AA483002 /* KeyboardCallGuard.swift in Sources */,
 				AA361004 /* KeyboardPolishCoordinator.swift in Sources */,
 				AA361008 /* KeyboardPolishStage.swift in Sources */,

@@ -65,14 +65,16 @@ public final class DictationSampleStore: @unchecked Sendable {
                                 sampleRate: Int = 16_000,
                                 transcript: DictationTranscript,
                                 policy: TranscriptionLanguagePolicy,
-                                origin: DictationOrigin) -> UUID? {
+                                origin: DictationOrigin,
+                                engineOverride: String? = nil) -> UUID? {
         guard isEnabled, rootURL != nil, !samples.isEmpty else { return nil }
         guard !transcript.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         let sample = DictationSample(
             durationSeconds: Double(samples.count) / Double(sampleRate),
             sampleRate: sampleRate,
             language: TranscriptionRecord.languageCode(for: policy),
-            engine: policy.engine.rawValue,
+            // The keyboard's own dictations are Apple's (`AP`), whatever model the app has.
+            engine: engineOverride ?? policy.engine.rawValue,
             origin: origin.rawValue,
             engineRaw: transcript.engineRaw,
             raw: transcript.text
