@@ -49,6 +49,9 @@ final class ContextualNamePassTests: XCTestCase {
     func testAStretchOfSeveralWordsNeverSwallowsAWord() {
         // `notion le` is one sound away from `Notion`; it must not replace the `le`.
         XCTAssertEqual(candidates("J'ai noté dans notion le signal de départ."), ["notion→Notion"])
+        XCTAssertEqual(candidates("J'ai demandé à cloud de m'aider."), ["cloud→Claude"])
+        XCTAssertEqual(candidates("Je l'ai pris chez appel le mois dernier."), ["appel→Apple"])
+        XCTAssertEqual(candidates("C'est sur notion la page."), ["notion→Notion"])
     }
 
     func testOneSoundApartMustKeepTheLastSound() {

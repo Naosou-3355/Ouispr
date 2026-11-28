@@ -35,9 +35,12 @@ public struct NameCandidate: Equatable, Sendable {
 ///   for `cloud` and `klod` for `Claude`, `apel` for `appel` and `apl` for `Apple`,
 ///   `lakot` for `la côte` and `lakost` for `Lacoste`). Two keys of three sounds get
 ///   no slack: at that length one edit reaches half the dictionary. The same last
-///   sound is what keeps a neighbouring word out: without it `notion le` passes for
-///   `Notion` and swallows the `le`, and `appli` passes for `Apple` (both measured on
-///   the Mac bench, 28 Nov 2026).
+///   sound is what keeps `appli` from passing for `Apple` (measured on the Mac
+///   bench, 28 Nov 2026).
+/// - **Every word counts.** A stretch of several words is dropped when the same
+///   stretch without its first or its last word already sounds like the name: that
+///   word is a neighbour, and replacing the stretch would swallow it (`cloud de`
+///   would become `Claude`, `notion le` would become `Notion`; both seen on the Mac).
 public enum NameCandidateFinder {
 
     /// The longest stretch compared, in words: `louis vuitton` is two, `van cleef
@@ -74,15 +77,23 @@ public enum NameCandidateFinder {
                 let skeleton = SpellingSimilarity.skeleton(spoken)
                 guard key.count >= minimumKey else { continue }
                 var best: NameCandidate?
+                // The same stretch without its first or its last word: if either
+                // already sounds like the name, that word is a neighbour, not part
+                // of the name (`cloud de` for `Claude`, `notion le` for `Notion`).
+                let trimmedKeys = length > 1 ? [
+                    SpellingSimilarity.phoneticKey(String(characters[span[start + 1].range.lowerBound..<range.upperBound])),
+                    SpellingSimilarity.phoneticKey(String(characters[range.lowerBound..<span[start + length - 2].range.upperBound]))
+                ] : []
                 for name in names where spoken != name.entry.name {
-                    guard var distance = distance(key, name.key) else { continue }
+                    guard let edits = Self.distance(key, name.key) else { continue }
+                    if trimmedKeys.contains(where: { Self.distance($0, name.key) != nil }) { continue }
                     // Rank: a new spelling of the sound, then the name's own letters
                     // written another way, then one sound apart.
-                    distance = distance > 0 ? 2 : (name.skeleton == skeleton ? 1 : 0)
-                    if best == nil || distance < (best?.distance ?? .max) {
-                        best = NameCandidate(range: range, spoken: spoken, entry: name.entry, distance: distance)
+                    let rank = edits > 0 ? 2 : (name.skeleton == skeleton ? 1 : 0)
+                    if best == nil || rank < (best?.distance ?? .max) {
+                        best = NameCandidate(range: range, spoken: spoken, entry: name.entry, distance: rank)
                     }
-                    if distance == 0 { break }
+                    if rank == 0 { break }
                 }
                 if let best { found.append(best) }
             }
