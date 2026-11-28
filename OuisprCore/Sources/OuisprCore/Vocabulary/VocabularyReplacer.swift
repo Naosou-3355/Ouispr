@@ -136,11 +136,36 @@ public enum VocabularyReplacer {
         let needsLeadingBoundary: Bool
         /// Whether a word boundary is required after the match.
         let needsTrailingBoundary: Bool
-        /// The entry's `contextWords` (lot 1.10). Carried so the conditional rule has
-        /// its input where the scan is; **not read yet** — every rule still applies
-        /// unconditionally, which is what an empty list means and what every stored
-        /// entry has.
-        var contextWords: [String] = []
+        /// The entry's `contextWords`, folded and split into words (lot 1.12). Empty
+        /// for an unconditional rule — every entry stored before lot 1.12. When not
+        /// empty, the rule applies only if one of these appears within
+        /// `contextWindow` words of the match: see `contextAllows`.
+        var contextKeys: [[String]] = []
+
+        init(needle: [String],
+             replacement: String,
+             owner: UUID,
+             needsLeadingBoundary: Bool,
+             needsTrailingBoundary: Bool,
+             contextWords: [String] = []) {
+            self.needle = needle
+            self.replacement = replacement
+            self.owner = owner
+            self.needsLeadingBoundary = needsLeadingBoundary
+            self.needsTrailingBoundary = needsTrailingBoundary
+            self.contextKeys = contextWords
+                .map { VocabularyReplacer.contextTokens(in: Array($0)) }
+                .filter { !$0.isEmpty }
+        }
+
+        var isConditional: Bool { !contextKeys.isEmpty }
+
+        /// What makes two rules the same rule for the "already claimed" filter: the
+        /// needle and its condition. An unconditional `quartier` and a conditional
+        /// one are two rules, so a user can keep both.
+        var claimKey: String {
+            needle.joined() + "|" + contextKeys.map { $0.joined(separator: " ") }.sorted().joined(separator: ",")
+        }
     }
 
     /// A canonical term prepared once for the idempotence filter, which asks the
@@ -210,6 +235,10 @@ public enum VocabularyReplacer {
             if $0.needle.count != $1.needle.count { return $0.needle.count > $1.needle.count }
             let left = $0.needle.joined(), right = $1.needle.joined()
             if left != right { return left < right }
+            // Same needle: a conditional rule is tried before an unconditional one,
+            // so the more specific rule wins when its context is there.
+            if $0.isConditional != $1.isConditional { return $0.isConditional }
+            if $0.claimKey != $1.claimKey { return $0.claimKey < $1.claimKey }
             return $0.replacement < $1.replacement
         }
 
@@ -222,7 +251,7 @@ public enum VocabularyReplacer {
         var claimed = Set<String>()
         var rules: [Rule] = []
         for rule in candidates {
-            guard claimed.insert(rule.needle.joined()).inserted else { continue }
+            guard claimed.insert(rule.claimKey).inserted else { continue }
             let cycles = terms.contains { term in
                 guard occurs(rule, in: term.characters, lowered: term.lowered) else { return false }
                 let coversItsOwnTerm = term.id == rule.owner && term.lowered.count == rule.needle.count
@@ -258,7 +287,8 @@ public enum VocabularyReplacer {
         while index < characters.count {
             var matched = false
             if let bucket = buckets[lowered[index]] {
-                for rule in bucket where matches(rule, in: characters, lowered: lowered, at: index) {
+                for rule in bucket where matches(rule, in: characters, lowered: lowered, at: index)
+                    && contextAllows(rule, in: characters, at: index) {
                     output.append(rule.replacement)
                     index += rule.needle.count
                     replacements += 1
@@ -291,6 +321,79 @@ public enum VocabularyReplacer {
             return false
         }
         return true
+    }
+
+    // MARK: - Conditional rules (lot 1.12)
+
+    /// How many words either side of a match a context word may sit.
+    ///
+    /// Ten covers a spoken sentence — « une bague Cartier », « la montre que j'ai vue
+    /// chez Cartier » — without reaching into the next topic of a long dictation,
+    /// where « bague » three sentences earlier would turn « le quartier » into a brand.
+    static let contextWindow = 10
+
+    /// Whether a conditional rule's context is present around the match at `index`.
+    ///
+    /// Always true for an unconditional rule. For a conditional one:
+    ///
+    /// 1. **Never inside a link or an address.** A rule a user wrote for prose must not
+    ///    rewrite `quartier.fr` or `@quartier`; the same test the fuzzy step uses.
+    /// 2. **A context word within `contextWindow` words**, compared folded (case and
+    ///    accents), whole words only, with a final `s` or `x` allowed so « bagues »
+    ///    counts for « bague » but « montrer » does not count for « montre ». A
+    ///    context of several words must appear as that sequence.
+    ///
+    /// The matched span itself is not part of the window, so a variant cannot be
+    /// its own context.
+    static func contextAllows(_ rule: Rule, in characters: [Character], at index: Int) -> Bool {
+        guard rule.isConditional else { return true }
+        let end = index + rule.needle.count
+        if VocabularyFuzzyMatcher.touchesALink(index..<end, in: characters) { return false }
+        let before = contextTokens(in: Array(characters[..<index]))
+        let after = contextTokens(in: Array(characters[end...]))
+        let window = before.suffix(contextWindow) + after.prefix(contextWindow)
+        let words = Array(window)
+        return rule.contextKeys.contains { key in contains(key, in: words) }
+    }
+
+    /// Whether `key` appears as consecutive words of `words`, its last word allowed
+    /// a plural `s` or `x`.
+    private static func contains(_ key: [String], in words: [String]) -> Bool {
+        guard !key.isEmpty, words.count >= key.count else { return false }
+        for start in 0...(words.count - key.count) {
+            var hit = true
+            for offset in 0..<key.count {
+                let word = words[start + offset], wanted = key[offset]
+                let isLast = offset == key.count - 1
+                if word == wanted { continue }
+                if isLast, word == wanted + "s" || word == wanted + "x" { continue }
+                hit = false
+                break
+            }
+            if hit { return true }
+        }
+        return false
+    }
+
+    /// The words of a stretch of text, folded for comparison. An apostrophe or a
+    /// hyphen separates two words, as everywhere else in the vocabulary.
+    static func contextTokens(in characters: [Character]) -> [String] {
+        var tokens: [String] = []
+        var current = String()
+        for character in characters {
+            if isWordCharacter(character) {
+                current.append(character)
+            } else if !current.isEmpty {
+                tokens.append(fold(current))
+                current = String()
+            }
+        }
+        if !current.isEmpty { tokens.append(fold(current)) }
+        return tokens
+    }
+
+    private static func fold(_ word: String) -> String {
+        word.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
     }
 
     /// The rule-build helper: does this needle occur anywhere in a canonical term.

@@ -231,7 +231,11 @@ struct VocabularyListView: View {
                     // keyboard's pill). Since lot 1.10 it is recognised in dictations
                     // through its close spellings and never corrected by the keyboard;
                     // a term too short for the fuzzy pass (`AI`) is only protected.
-                    if entry.hasVariants {
+                    if entry.hasVariants, !entry.contextWords.isEmpty {
+                        Text("Replaces: \(entry.variantsLine), near: \(entry.contextLine)")
+                            .font(.ouisprCaption)
+                            .foregroundColor(.secondary)
+                    } else if entry.hasVariants {
                         Text("Replaces: \(entry.variantsLine)")
                             .font(.ouisprCaption)
                             .foregroundColor(.secondary)
@@ -310,6 +314,8 @@ struct VocabularyEditorView: View {
 
     @State private var term: String
     @State private var variantsLine: String
+    /// The context words (lot 1.12), one comma-separated line like the variants.
+    @State private var contextLine: String
 
     /// Focus on the term field, set when the sheet opens from History (#723): the
     /// variant is already filled in, so the correct spelling is the one thing left to
@@ -325,6 +331,7 @@ struct VocabularyEditorView: View {
         self.subject = subject
         _term = State(initialValue: subject.entry?.term ?? subject.observedTerm ?? "")
         _variantsLine = State(initialValue: subject.entry?.variantsLine ?? subject.observedVariant ?? "")
+        _contextLine = State(initialValue: subject.entry?.contextLine ?? "")
     }
 
     /// What the two fields would produce, or nil when the term is empty or too long.
@@ -336,7 +343,11 @@ struct VocabularyEditorView: View {
             variants: VocabularyEntry.variants(fromLine: variantsLine),
             isEnabled: subject.entry?.isEnabled ?? true,
             id: subject.entry?.id ?? UUID(),
-            dateAdded: subject.entry?.dateAdded ?? Date()
+            dateAdded: subject.entry?.dateAdded ?? Date(),
+            // Carried so an edit does not silently drop them: before lot 1.12 this
+            // sheet rebuilt the entry without its context words and its origin.
+            contextWords: VocabularyEntry.variants(fromLine: contextLine),
+            origin: subject.entry?.origin ?? .manual
         )
     }
 
@@ -443,6 +454,21 @@ struct VocabularyEditorView: View {
                         .foregroundColor(.secondary)
                 } else {
                     Text("Separated by commas. Ouispr replaces each of them with your spelling.")
+                }
+            }
+
+            // Lot 1.12: a variant that is also a real word (« quartier » for
+            // « Cartier ») must not be replaced everywhere. Only shown once there is
+            // a variant, because a context only conditions a variant.
+            if candidate?.hasVariants == true {
+                Section {
+                    TextField("e.g. ring, watch, jewel", text: $contextLine)
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                } header: {
+                    Text("Only near these words")
+                } footer: {
+                    Text("Optional, separated by commas. When filled, Ouispr replaces only if one of these words is within ten words. Use it when what Ouispr writes is also a real word.")
                 }
             }
         }
