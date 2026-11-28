@@ -131,6 +131,11 @@ class KeyboardViewController: UIInputViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         PersistentLog.source = "KBD"
+        // Lot 1.9 (Alex, 28 Nov 2026): Ouispr is the dictation, so Apple's own dictation
+        // mic, bottom right under the keys, only competes with it. This public flag tells
+        // iOS the keyboard has its own dictation key; UIKit's header says the system key
+        // "will be disabled". Whether iOS also hides it is checked on device.
+        hasDictationKey = true
         // #23. The swizzle is installed before `main` by a load-time constructor. This is
         // a retry for the case where the private class was not yet loaded then, and it
         // runs here rather than at `viewWillAppear` because the surviving explanation for
