@@ -330,14 +330,14 @@ struct VocabularyEditorView: View {
     /// What the two fields would produce, or nil when the term is empty or too long.
     /// Building the real entry rather than validating a copy of its rules keeps the
     /// Save button and the model from ever disagreeing.
+    /// An edit goes through `editing`, so the fields this sheet does not show (context
+    /// words, origin) survive it.
     private var candidate: VocabularyEntry? {
-        VocabularyEntry(
-            term: term,
-            variants: VocabularyEntry.variants(fromLine: variantsLine),
-            isEnabled: subject.entry?.isEnabled ?? true,
-            id: subject.entry?.id ?? UUID(),
-            dateAdded: subject.entry?.dateAdded ?? Date()
-        )
+        let variants = VocabularyEntry.variants(fromLine: variantsLine)
+        if let existing = subject.entry {
+            return existing.editing(term: term, variants: variants)
+        }
+        return VocabularyEntry(term: term, variants: variants)
     }
 
     private var duplicatesAnotherTerm: Bool {

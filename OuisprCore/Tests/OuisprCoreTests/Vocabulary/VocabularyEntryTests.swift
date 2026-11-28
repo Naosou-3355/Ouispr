@@ -215,6 +215,12 @@ final class VocabularyEntryTests: XCTestCase {
         XCTAssertEqual(entry.enabled(false).origin, .keyboard)
         XCTAssertEqual(entry.addingVariants(["pivy"]).contextWords, ["app", "projet"])
         XCTAssertEqual(entry.addingVariants(["pivy"]).origin, .keyboard)
+        let edited = try XCTUnwrap(entry.editing(term: "Pivii", variants: ["pivi"]))
+        XCTAssertEqual(edited.contextWords, ["app", "projet"])
+        XCTAssertEqual(edited.origin, .keyboard)
+        XCTAssertEqual(edited.id, entry.id)
+        XCTAssertEqual(edited.dateAdded, entry.dateAdded)
+        XCTAssertEqual([edited.term] + edited.variants, ["Pivii", "pivi"])
 
         let data = try VocabularyStore.encoder.encode([entry])
         XCTAssertEqual(try VocabularyStore.decoder.decode([VocabularyEntry].self, from: data), [entry])

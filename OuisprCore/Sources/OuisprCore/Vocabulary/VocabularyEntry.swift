@@ -217,6 +217,20 @@ public struct VocabularyEntry: Codable, Identifiable, Equatable, Sendable {
         ) ?? self
     }
 
+    /// The same entry with the term and variants the edit sheet now holds.
+    ///
+    /// WHY a helper rather than a fresh `init?` in the sheet: the sheet only shows
+    /// the term and its variants, so building the entry from its two fields dropped
+    /// everything else, and an entry Ouispr learned on its own lost its origin (and
+    /// left « Appris automatiquement ») the moment it was corrected. Everything the
+    /// sheet does not show is carried over: id, date, switch, context words, origin.
+    public func editing(term newTerm: String, variants newVariants: [String]) -> VocabularyEntry? {
+        VocabularyEntry(
+            term: newTerm, variants: newVariants, isEnabled: isEnabled, id: id, dateAdded: dateAdded,
+            contextWords: contextWords, origin: origin
+        )
+    }
+
     /// The variants as the add sheet writes them: one comma-separated line.
     public var variantsLine: String {
         variants.joined(separator: ", ")
