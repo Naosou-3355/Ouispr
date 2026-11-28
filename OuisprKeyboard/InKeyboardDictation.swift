@@ -56,6 +56,7 @@ final class InKeyboardDictation {
     private var handedOffSampleID: UUID?
 
     private init() {
+        Self.installKnownWords()
         DarwinNotificationCenter.addObserver(for: DarwinNotificationName.polishDidFinish) {
             DispatchQueue.main.async {
                 MainActor.assumeIsolated { InKeyboardDictation.shared.tailDidFinish() }
@@ -483,10 +484,21 @@ final class InKeyboardDictation {
     }
 
     /// The user's vocabulary, offered to Apple's recognizer as hints. Empty without the
-    /// entitlement, as `CustomVocabulary.corrected` treats it.
+    /// entitlement, as `CustomVocabulary.corrected` treats it. The stored entries with
+    /// the keyboard's pending requests applied (`CustomVocabulary.currentEntries`), so a
+    /// term just added from the pill is a hint before OuisprApp has drained it.
     private static func vocabularyTerms() -> [String] {
         guard VocabularyAvailability.isEntitled else { return [] }
-        return VocabularyStore.loadEntries().filter(\.isEnabled).map(\.term)
+        return CustomVocabulary.currentEntries().filter(\.isEnabled).map(\.term)
+    }
+
+    /// Give `CustomVocabulary.corrected` (reached through `DictationTranscript.corrected`
+    /// in `handOver`) the keyboard's dictionary, so the term-only fuzzy pass runs here
+    /// as it does in OuisprApp. The keyboard's is the active language only
+    /// (`TextPredictionEngine.isKnownWord`); without it the fuzzy step would be skipped.
+    private static func installKnownWords() {
+        guard CustomVocabulary.isKnownWord == nil else { return }
+        CustomVocabulary.isKnownWord = { word in TextPredictionEngine.shared.isKnownWord(word) }
     }
 
     private func msSinceTap() -> Int { Int(Date().timeIntervalSince(tapAt) * 1000) }

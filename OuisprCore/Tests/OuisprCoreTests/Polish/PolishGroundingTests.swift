@@ -9,18 +9,39 @@ final class PolishGroundingTests: XCTestCase {
 
     // MARK: - Vocabulary terms (lot 1.10)
 
-    /// A name the user stored in the vocabulary is grounded even when the input
-    /// spelled it otherwise; every other ungrounded name is still caught.
-    func testAVocabularyTermIsGroundedAndOtherNamesAreNot() {
+    private func vocabulary(_ term: String, _ variants: [String] = []) -> VocabularyEntry {
+        guard let entry = VocabularyEntry(term: term, variants: variants) else {
+            preconditionFailure("test entry should be valid: \(term)")
+        }
+        return entry
+    }
+
+    /// A stored term is grounded when the input says one of its variants; every other
+    /// ungrounded name is still caught.
+    func testAVocabularyTermIsGroundedWhenTheInputSaysAVariant() {
+        let input = sophieRaw + " et la cheffe aussi"
         XCTAssertEqual(
             PolishGrounding.ungroundedAnchors(
-                in: sophieOutput, input: sophieRaw, languageCode: "fr", groundedTerms: ["Sophie"]
+                in: sophieOutput, input: input, languageCode: "fr",
+                groundedTerms: [vocabulary("Sophie", ["la cheffe"])]
             ).map(\.text),
             []
         )
         XCTAssertEqual(
             PolishGrounding.ungroundedAnchors(
-                in: sophieOutput, input: sophieRaw, languageCode: "fr", groundedTerms: ["Ouispr"]
+                in: sophieOutput, input: input, languageCode: "fr", groundedTerms: [vocabulary("Ouispr")]
+            ).map(\.text),
+            ["Sophie"]
+        )
+    }
+
+    /// A stored term the input never says is not grounded by being stored: the polish
+    /// cannot introduce a name nobody spoke.
+    func testAVocabularyTermTheInputNeverSaysIsNotGrounded() {
+        XCTAssertEqual(
+            PolishGrounding.ungroundedAnchors(
+                in: sophieOutput, input: sophieRaw, languageCode: "fr",
+                groundedTerms: [vocabulary("Sophie"), vocabulary("Sophie", ["Sofia Loren"])]
             ).map(\.text),
             ["Sophie"]
         )

@@ -125,11 +125,11 @@ public enum CustomVocabulary {
         return inbox.effectiveEntries(stored: stored)
     }
 
-    /// The enabled terms, for the polish grounding check: a term the user stored is
-    /// grounded in the output even when the transcript spelled it otherwise. Empty for
-    /// a user who is not entitled.
-    public static func groundedTerms() -> [String] {
+    /// The enabled entries, for the polish grounding check: a term the user stored is
+    /// grounded in the output when the transcript holds it or one of its variants
+    /// (`PolishGrounding.ungroundedAnchors`). Empty for a user who is not entitled.
+    public static func groundedTerms() -> [VocabularyEntry] {
         guard VocabularyAvailability.isEntitled else { return [] }
-        return currentEntries().filter(\.isEnabled).map(\.term)
+        return currentEntries().filter(\.isEnabled)
     }
 }

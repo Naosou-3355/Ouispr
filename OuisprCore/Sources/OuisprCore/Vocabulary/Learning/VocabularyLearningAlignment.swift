@@ -141,7 +141,10 @@ public enum VocabularyLearningAlignment {
         guard lower < upper else { return }
         let word = text[lower..<upper]
         guard word.contains(where: { $0.isLetter || $0.isNumber }) else { return }
-        result.append(Token(range: lower..<upper, key: word.lowercased(), spelling: .init(String(word))))
+        // The phonetic key is most of a token's cost, and the keyboard re-aligns the
+        // same words on every keystroke: the fuzzy pass's process-wide cache.
+        result.append(Token(range: lower..<upper, key: word.lowercased(),
+                            spelling: VocabularyFuzzyMatcher.cachedKeys(String(word))))
     }
 
     // MARK: - Alignment

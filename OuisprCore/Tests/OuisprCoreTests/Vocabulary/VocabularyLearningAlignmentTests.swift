@@ -118,13 +118,29 @@ final class VocabularyLearningAlignmentTests: XCTestCase {
     }
 
     func testFilterRefusesAnOrdinaryWordSwap() {
-        // `ces` → `ses`: two dictionary words, no capital gained — grammar, not a term.
+        // `ces` → `ses`: two dictionary words — grammar, not a term.
         XCTAssertFalse(accepts("ces", "ses", known: ["ces", "ses"]))
         // The same swap passes in the keyboard, which has no dictionary; the app
         // filters again before counting.
         XCTAssertTrue(accepts("ces", "ses"))
-        // Capitals gained name something: `Claude Code`.
-        XCTAssertTrue(accepts("cloud code", "Claude Code", known: ["cloud", "code", "claude"]))
+    }
+
+    func testFilterRefusesADictionaryWordSourceWhateverTheTarget() {
+        // The replacer would turn every later « cloud computing » into « Claude computing ».
+        XCTAssertFalse(accepts("cloud", "Claude", known: ["cloud"]))
+        XCTAssertFalse(accepts("cloud code", "Claude Code", known: ["cloud", "code", "claude"]))
+        XCTAssertFalse(accepts("ces", "Ses", known: ["ces"]))
+        // A known word in another of the checked languages counts the same.
+        XCTAssertFalse(accepts("open ai", "OpenAI", known: ["open"]))
+        // An unknown source is still learned.
+        XCTAssertTrue(accepts("ouisper", "Ouispr", known: ["cloud"]))
+    }
+
+    func testFilterRefusesTwoProperNouns() {
+        XCTAssertFalse(accepts("Martin", "Martine"))
+        XCTAssertFalse(accepts("Martin", "Martine", known: []))
+        // An all-capitals source is not read as a name.
+        XCTAssertTrue(accepts("OUISPER", "Ouispr"))
     }
 
     func testFilterCaseOnlyChange() {
@@ -133,9 +149,11 @@ final class VocabularyLearningAlignmentTests: XCTestCase {
         // A capital at the start of a sentence on a common word: not learned.
         XCTAssertFalse(accepts("bonjour", "Bonjour", known: ["bonjour"]))
         XCTAssertFalse(accepts("Maison", "maison", known: ["maison"]))
-        // A capital inside a word: always a spelling.
-        XCTAssertTrue(accepts("whisperkit", "WhisperKit", known: ["whisperkit"]))
-        XCTAssertTrue(accepts("ios", "iOS", known: ["ios"]))
+        // A capital inside a word, on a word the dictionary does not know: learned.
+        XCTAssertTrue(accepts("whisperkit", "WhisperKit", known: ["bonjour"]))
+        XCTAssertTrue(accepts("ios", "iOS", known: ["bonjour"]))
+        // The same with a dictionary that knows the source: refused.
+        XCTAssertFalse(accepts("ios", "iOS", known: ["ios"]))
     }
 
     // MARK: - Retouch detector (keyboard)
@@ -182,6 +200,54 @@ final class VocabularyLearningAlignmentTests: XCTestCase {
                                                             before: "", after: nil))
         XCTAssertNil(VocabularyRetouchDetector.observations(dictated: dictated, dictationKey: key,
                                                             before: "tout autre chose ici", after: nil))
+    }
+
+    func testRetouchTrimsALongContextAroundTheCaret() {
+        let filler = Array(repeating: "mot", count: 400).joined(separator: " ")
+        let before = filler + " Salut. je teste Ouispr"
+        let after = " dans mes notes " + filler
+        XCTAssertGreaterThanOrEqual(VocabularyLearningAlignment.tokens(in: before + after).count, 800)
+        let trimmed = VocabularyRetouchDetector.trimmedContext(dictated: dictated, before: before, after: after)
+        let dictationTokens = VocabularyLearningAlignment.tokens(in: dictated).count
+        let budget = 2 * (dictationTokens + VocabularyRetouchDetector.contextSlackWords)
+        XCTAssertLessThanOrEqual(VocabularyLearningAlignment.tokens(in: trimmed).count, budget)
+        XCTAssertTrue(trimmed.contains("je teste Ouispr dans mes notes"))
+        // Past the alignment's own 800-token limit, the retouch is still found.
+        let found = VocabularyRetouchDetector.observations(dictated: dictated, dictationKey: key,
+                                                           before: before, after: after)
+        XCTAssertEqual(found, [VocabularyLearningObservation(source: "ouisper", target: "Ouispr", dictationKey: key)])
+    }
+
+    func testRetouchTrimKeepsShortSidesWhole() {
+        XCTAssertEqual(VocabularyRetouchDetector.lastWords(3, of: "a b"), "a b")
+        XCTAssertEqual(VocabularyRetouchDetector.lastWords(2, of: "un deux trois quatre"), "trois quatre")
+        XCTAssertEqual(VocabularyRetouchDetector.firstWords(2, of: " un deux trois"), " un deux")
+        XCTAssertEqual(VocabularyRetouchDetector.lastWords(1, of: "un deux "), "deux ")
+    }
+
+    /// Run in release (`swift test -c release -Xswiftc -enable-testing --filter
+    /// testRetouchCostOnASixtyWordDictation`) for numbers worth reading.
+    func testRetouchCostOnASixtyWordDictation() {
+        let words = ["je", "teste", "ouisper", "dans", "mes", "notes", "avec", "Pierre", "demain", "matin"]
+        let dictation = (0..<60).map { words[$0 % words.count] }.joined(separator: " ")
+        let edited = dictation.replacingOccurrences(of: "ouisper", with: "Ouispr")
+        let filler = Array(repeating: "texte libre écrit avant", count: 200).joined(separator: " ")
+        let dictationKey = VocabularyLearningLedger.dictationKey(for: dictation)
+        func run(before: String, after: String) -> Double {
+            let start = Date()
+            let rounds = 20
+            for _ in 0..<rounds {
+                _ = VocabularyRetouchDetector.observations(dictated: dictation, dictationKey: dictationKey,
+                                                           before: before, after: after)
+            }
+            return Date().timeIntervalSince(start) * 1_000 / Double(rounds)
+        }
+        let short = run(before: edited, after: "")
+        let long = run(before: filler + " " + edited, after: " " + filler)
+        print("retouch detector, 60-word dictation: \(String(format: "%.2f", short)) ms bare, "
+              + "\(String(format: "%.2f", long)) ms in a long context")
+        XCTAssertNotNil(VocabularyRetouchDetector.observations(dictated: dictation, dictationKey: dictationKey,
+                                                               before: filler + " " + edited, after: " " + filler))
     }
 
     func testShortDictationsAreNotWatched() {

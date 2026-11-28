@@ -217,6 +217,32 @@ class TextPredictionEngine {
         aospTrieEngine.isReady && !aospTrieEngine.knowsWord(word)
     }
 
+    /// Whether `word` is ordinary text, for the vocabulary's dictionary questions in
+    /// the keyboard (lot 1.11): the fuzzy pass of an in-keyboard dictation and the
+    /// silent-learning filter. Known as written or in lowercase, to the active
+    /// language's trie, to the system checker the completions already use, or learned
+    /// by the keyboard. Nothing new is loaded: both dictionaries are the ones already
+    /// mounted for typing.
+    ///
+    /// Only the active language, unlike OuisprApp's dictionary (active language and
+    /// English, `DictationKnownWords`): an English word dictated under a French
+    /// keyboard is unknown here. Off the main thread the answer is "known", which
+    /// leaves the word alone.
+    func isKnownWord(_ word: String) -> Bool {
+        guard Thread.isMainThread else { return true }
+        if UserDictionary.shared.isLearned(word) { return true }
+        let checkerLanguage = UITextChecker.availableLanguages.first { $0.hasPrefix(language) } ?? language
+        for candidate in Set([word, word.lowercased()]) {
+            if aospTrieEngine.isReady, aospTrieEngine.knowsWord(candidate) { return true }
+            let range = NSRange(location: 0, length: (candidate as NSString).length)
+            let misspelled = textChecker.rangeOfMisspelledWord(
+                in: candidate, range: range, startingAt: 0, wrap: false, language: checkerLanguage
+            )
+            if misspelled.location == NSNotFound { return true }
+        }
+        return false
+    }
+
     /// Returns up to 3 word completions for a partial word, ranked by frequency.
     ///
     /// HOW IT WORKS:

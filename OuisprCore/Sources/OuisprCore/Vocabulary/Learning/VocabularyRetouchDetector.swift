@@ -40,19 +40,78 @@ public enum VocabularyRetouchDetector {
     /// - Parameters:
     ///   - before: `documentContextBeforeInput`.
     ///   - after: `documentContextAfterInput`.
+    ///   - isKnownWord: the keyboard's dictionary, when it has one, so a pair the app
+    ///     would refuse (a dictionary word on the engine's side) is never written.
     public static func observations(dictated: String, dictationKey: String,
-                                    before: String?, after: String?) -> [VocabularyLearningObservation]? {
-        let context = (before ?? "") + (after ?? "")
+                                    before: String?, after: String?,
+                                    isKnownWord: ((String) -> Bool)? = nil) -> [VocabularyLearningObservation]? {
+        let context = trimmedContext(dictated: dictated, before: before, after: after)
         guard !context.isEmpty else { return nil }
         let alignment = VocabularyLearningAlignment.align(reference: dictated, text: context, textHasFreeEnds: true)
         guard (1...maximumDictationWords).contains(alignment.referenceCount),
               alignment.matched >= minimumMatchedWords,
               Double(alignment.matched) / Double(alignment.referenceCount) >= minimumMatchedShare else { return nil }
         return alignment.spans.compactMap { span in
-            VocabularyLearningFilter.firstAccepted(span, isKnownWord: nil).map {
+            VocabularyLearningFilter.firstAccepted(span, isKnownWord: isKnownWord).map {
                 VocabularyLearningObservation(source: $0.source, target: $0.target, dictationKey: dictationKey)
             }
         }
+    }
+
+    /// Words kept on each side of the caret beyond the dictation's own count: room for
+    /// a word the user split in two while correcting.
+    static let contextSlackWords = 4
+
+    /// The host's context cut to the words that can hold the dictation: the last
+    /// `n + slack` words before the caret and the first `n + slack` after it, `n` the
+    /// dictation's word count. The dictation can sit wholly on either side of the caret,
+    /// so each side keeps `n`; the window is then about twice the dictation, however
+    /// long the field is — what bounds the alignment's cost per keystroke.
+    static func trimmedContext(dictated: String, before: String?, after: String?) -> String {
+        let budget = VocabularyLearningAlignment.tokens(in: dictated).count + contextSlackWords
+        return String(lastWords(budget, of: before ?? "")) + String(firstWords(budget, of: after ?? ""))
+    }
+
+    /// The end of `text` holding its last `count` whitespace-separated words, read from
+    /// the end so a long field is not walked whole.
+    static func lastWords(_ count: Int, of text: String) -> Substring {
+        var words = 0
+        var inWord = false
+        var index = text.endIndex
+        while index > text.startIndex {
+            let previous = text.index(before: index)
+            if text[previous].isWhitespace {
+                if inWord {
+                    words += 1
+                    if words == count { return text[index...] }
+                }
+                inWord = false
+            } else {
+                inWord = true
+            }
+            index = previous
+        }
+        return text[...]
+    }
+
+    /// The start of `text` holding its first `count` whitespace-separated words.
+    static func firstWords(_ count: Int, of text: String) -> Substring {
+        var words = 0
+        var inWord = false
+        var index = text.startIndex
+        while index < text.endIndex {
+            if text[index].isWhitespace {
+                if inWord {
+                    words += 1
+                    if words == count { return text[..<index] }
+                }
+                inWord = false
+            } else {
+                inWord = true
+            }
+            index = text.index(after: index)
+        }
+        return text[...]
     }
 
     /// Whether a dictation is worth watching at all: enough words to anchor, few enough

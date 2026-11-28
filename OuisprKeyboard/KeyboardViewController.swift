@@ -13,7 +13,7 @@ class KeyboardViewController: UIInputViewController {
     /// Process-wide SuggestionState (see SuggestionState.shared). Per-controller
     /// instances leaked via SwiftUI @ObservedObject backing storage that survives
     /// KeyboardViewController.deinit; the singleton makes the leak benign.
-    private let suggestionState = SuggestionState.shared
+    let suggestionState = SuggestionState.shared
 
     /// The giellakbd-ios UICollectionView keyboard, added as a direct UIKit subview.
     /// WHY not wrapped in UIViewRepresentable: SwiftUI recreates representable views
@@ -622,7 +622,7 @@ class KeyboardViewController: UIInputViewController {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        // Lot 1.10: set again here, once the keyboard is attached to the text field. Set
+        // Lot 1.11: set again here, once the keyboard is attached to the text field. Set
         // only in `viewDidLoad` (1.9), Apple's mic stayed under the keyboard on Alex's
         // iPhone; LocalFlow (PR 34, Oct 2026) measured the same and fixed it here.
         hasDictationKey = true
@@ -1342,47 +1342,6 @@ class KeyboardViewController: UIInputViewController {
         disabledGestureHashes.removeAll()
     }
 
-    // MARK: - Language Change
-
-    /// Handles a language cycle from the toolbar's LanguageSwitcherView.
-    ///
-    /// WHY full rebuild: GiellaKeyboardView (UICollectionView) does not support
-    /// hot-swapping its KeyboardDefinition. The cleanest approach is to remove the
-    /// old view and create a new one with the updated definition. The ~200ms rebuild
-    /// is masked by the language code animation in the toolbar.
-    private func handleLanguageChange(_ newLang: SupportedLanguage) {
-        // 1. Reload suggestion/autocorrect dictionaries for the new language
-        suggestionState.setLanguage(newLang.rawValue)
-
-        // 2. Rebuild the keyboard grid with the new layout
-        reloadKeyboardLayout()
-
-        PersistentLog.log(.diagnosticProbe(
-            component: "KeyboardViewController",
-            instanceID: controllerID,
-            action: "languageChanged",
-            details: "lang=\(newLang.rawValue) layout=\(LayoutType.active.rawValue)"
-        ))
-    }
-
-    /// Handles a layout pick from the keyboard panel (#272).
-    ///
-    /// Only the active language's layout is on screen. A layout chosen for one of the
-    /// other rows is already stored, and costing the user a ~200 ms grid rebuild to
-    /// redraw the same keys is worse than doing nothing.
-    private func handleLayoutChange(_ layout: LayoutType, for language: SupportedLanguage) {
-        guard language == SupportedLanguage.active else { return }
-
-        reloadKeyboardLayout()
-
-        PersistentLog.log(.diagnosticProbe(
-            component: "KeyboardViewController",
-            instanceID: controllerID,
-            action: "layoutChanged",
-            details: "lang=\(language.rawValue) layout=\(LayoutType.active.rawValue)"
-        ))
-    }
-
     // MARK: - Number Row (#331)
 
     /// Rebuilds the grid when the digit row should appear or disappear, and only then.
@@ -1413,7 +1372,7 @@ class KeyboardViewController: UIInputViewController {
 
     /// Destroys the current GiellaKeyboardView and creates a new one
     /// with the current language and layout preferences from App Group.
-    private func reloadKeyboardLayout() {
+    func reloadKeyboardLayout() {
         guard let kbInputView = inputView else { return }
 
         PersistentLog.log(.diagnosticProbe(

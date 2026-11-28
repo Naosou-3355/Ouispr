@@ -36,7 +36,7 @@ final class VocabularyFuzzyMatcherTests: XCTestCase {
     /// `wispeur` is three edits away and shares no phonetic key: kept.
     func testOuisprIsRecognisedOnlyFromItsUnknownCloseSpellings() {
         XCTAssertEqual(fix("j'utilise ouisper pour dicter", ["Ouispr"]), "j'utilise Ouispr pour dicter")
-        XCTAssertEqual(fix("j'utilise Ouisper", ["Ouispr"]), "j'utilise Ouispr")
+        XCTAssertEqual(fix("Ouisper pour dicter", ["Ouispr"]), "Ouispr pour dicter")
         XCTAssertEqual(fix("j'utilise whisper pour dicter", ["Ouispr"]), "j'utilise whisper pour dicter")
         XCTAssertEqual(fix("j'utilise wispeur", ["Ouispr"]), "j'utilise wispeur")
     }
@@ -52,6 +52,28 @@ final class VocabularyFuzzyMatcherTests: XCTestCase {
             "pivot"
         )
         XCTAssertEqual(fix("pivo", ["Pivi"]), "pivo", "one edit at four letters is too loose")
+    }
+
+    // MARK: - Proper nouns and elisions
+
+    func testACapitalizedWordMidSentenceIsAName() {
+        XCTAssertEqual(fix("on a parlé avec Karine demain", ["Carine"]), "on a parlé avec Karine demain")
+        XCTAssertEqual(fix("on a parlé avec Stefan demain", ["Stéphane"]), "on a parlé avec Stefan demain")
+        XCTAssertEqual(fix("on a parlé de Pivy et du pivot", ["Pivi"]), "on a parlé de Pivy et du pivot")
+    }
+
+    func testASentenceInitialCapitalIsReadAsUsual() {
+        XCTAssertEqual(fix("Pivy est écrit", ["Pivi"]), "Pivi est écrit")
+        XCTAssertEqual(fix("on a parlé. Pivy est écrit", ["Pivi"]), "on a parlé. Pivi est écrit")
+        XCTAssertEqual(fix("on a parlé ! « Pivy est écrit", ["Pivi"]), "on a parlé ! « Pivi est écrit")
+        XCTAssertEqual(fix("on a parlé de pivy", ["Pivi"]), "on a parlé de Pivi")
+    }
+
+    func testAnElidedFragmentIsNeverRewritten() {
+        // A term spelled like the elided half must not replace it.
+        XCTAssertEqual(fix("aujourd'hui et jusqu'à demain", ["Aujourdh", "Jusque"]),
+                       "aujourd'hui et jusqu'à demain")
+        XCTAssertEqual(fix("lorsqu'on dicte", ["Lorsque"]), "lorsqu'on dicte")
     }
 
     func testCaseAndDiacriticsAloneAreRecognised() {

@@ -22,8 +22,16 @@ import Foundation
 /// The dictation key (a hash, never the text) and, per observation, a word or two of
 /// the dictation and the user's spelling of it — only pairs that passed
 /// `VocabularyLearningFilter`, so nothing else the user typed ever reaches the disk.
+///
+/// ### Bounded
+///
+/// At most `maximumFiles` dictations wait: past that, writing a new one drops the
+/// oldest. A user who never opens OuisprApp keeps a few kilobytes, not a growing folder.
 public struct VocabularyLearningInbox: Sendable {
     public let root: URL
+
+    /// Most dictations waiting at once.
+    public static let maximumFiles = 50
 
     public init(root: URL) {
         self.root = root
@@ -67,9 +75,29 @@ public struct VocabularyLearningInbox: Sendable {
             try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
             let data = try VocabularyStore.encoder.encode(Batch(dictationKey: dictationKey, observations: own, date: date))
             try data.write(to: url, options: .atomic)
+            dropOldest(keeping: url)
             return true
         } catch {
             return false
+        }
+    }
+
+    /// Remove the oldest files past `maximumFiles`, never `kept` (the one just written).
+    /// Ordered by modification date, which a rewrite refreshes: what goes is what the
+    /// keyboard stopped watching longest ago.
+    private func dropOldest(keeping kept: URL) {
+        let keys: [URLResourceKey] = [.contentModificationDateKey]
+        let urls = ((try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: keys)) ?? [])
+            .filter { $0.pathExtension == "json" }
+        guard urls.count > Self.maximumFiles else { return }
+        func date(_ url: URL) -> Date {
+            (try? url.resourceValues(forKeys: Set(keys)).contentModificationDate) ?? .distantPast
+        }
+        let oldestFirst = urls
+            .filter { $0.lastPathComponent != kept.lastPathComponent }
+            .sorted { date($0) < date($1) }
+        for url in oldestFirst.prefix(urls.count - Self.maximumFiles) {
+            try? FileManager.default.removeItem(at: url)
         }
     }
 

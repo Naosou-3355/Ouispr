@@ -38,6 +38,12 @@ import Foundation
 ///    question the pass cannot answer.
 /// 6. **Nothing inside a link or an address**: a word touching `@`, `/`, `_` or a
 ///    domain dot is skipped.
+/// 7. **Never a capitalized word mid-sentence.** The engine capitalizes names it
+///    knows: `Karine` in the middle of a sentence is someone, not a misspelling of the
+///    term `Carine`, and `Stefan` is not `Stéphane`. A capital only says nothing on the
+///    first word and after `.`, `!`, `?` or `…`, where it is read as usual.
+/// 8. **Never an elided fragment.** A piece immediately followed by an apostrophe
+///    (`aujourd'`, `jusqu'`, `lorsqu'`) is half of a word, not a word.
 ///
 /// What is written is the term exactly as the user stored it: the term is the
 /// spelling they asked for, capital included, and a sentence-initial capital on the
@@ -335,11 +341,37 @@ public enum VocabularyFuzzyMatcher {
             let slice = characters[start..<index]
             let isCandidate = !slice.contains(where: { $0.isNumber || VocabularyReplacer.isNonSpacedScript($0) })
                 && !touchesALink(start..<index, in: characters)
+                && !isElided(start..<index, in: characters)
+                && !(slice.first?.isUppercase == true && !isSentenceInitial(start, in: characters))
             let text = String(slice)
             words.append(Word(text: text, range: start..<index, isCandidate: isCandidate,
                               skeletonLength: isCandidate ? SpellingSimilarity.skeleton(text).count : 0))
         }
         return words
+    }
+
+    /// Whether the word is the elided half of one: `aujourd` in `aujourd'hui`.
+    private static func isElided(_ range: Range<Int>, in characters: [Character]) -> Bool {
+        guard range.upperBound < characters.count else { return false }
+        let after = characters[range.upperBound]
+        return after == "'" || after == "’"
+    }
+
+    /// Marks that end a sentence, after which a capital is the sentence's.
+    private static let sentenceEnds: Set<Character> = [".", "!", "?", "…"]
+
+    /// Whether the word at `start` opens the transcript or a sentence: nothing but
+    /// spaces, quotes and opening brackets between it and the start or a `.`, `!`,
+    /// `?`, `…`.
+    private static func isSentenceInitial(_ start: Int, in characters: [Character]) -> Bool {
+        var index = start - 1
+        while index >= 0 {
+            let character = characters[index]
+            if sentenceEnds.contains(character) { return true }
+            guard character.isWhitespace || "«»\"“”(‹›[".contains(character) else { return false }
+            index -= 1
+        }
+        return true
     }
 
     /// Characters that put a word inside a link, an address or an identifier.

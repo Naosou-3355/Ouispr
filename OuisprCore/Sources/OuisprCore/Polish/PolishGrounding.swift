@@ -205,20 +205,37 @@ public enum PolishGrounding {
     ///
     /// - Parameter languageCode: the `NLLanguage` raw value the output is expected
     ///   to read as, when it is known. It is a hint to the tagger, not a filter.
-    /// - Parameter groundedTerms: the user's enabled vocabulary terms (lot 1.10). A
-    ///   name that is one of them is grounded whatever the input says: the user wrote
-    ///   that spelling down themselves, and the model correcting `ouisper` into
-    ///   `Ouispr` is the vocabulary working, not a fabrication.
+    /// - Parameter groundedTerms: the user's enabled vocabulary entries (lot 1.10). A
+    ///   name that is one of their terms is grounded when the input holds that term or
+    ///   one of its variants (whole words, ignoring case and accents): the model
+    ///   correcting a written-down `ouisper` into `Ouispr` is the vocabulary working,
+    ///   not a fabrication. A term the input never says stays ungrounded, so the
+    ///   polish can never introduce a name that was not spoken.
     public static func ungroundedAnchors(in output: String,
                                          input: String,
                                          languageCode: String? = nil,
-                                         groundedTerms: [String] = []) -> [PolishAnchor] {
+                                         groundedTerms: [VocabularyEntry] = []) -> [PolishAnchor] {
         let inputWords = normalisedWordList(in: input)
         guard !inputWords.isEmpty else { return [] }
-        let termWords = groundedTerms.map(normalisedWordList(in:)).filter { !$0.isEmpty }
+        let termWords = groundedTerms
+            .filter { entry in
+                ([entry.term] + entry.variants).contains { holdsWords(normalisedWordList(in: $0), in: inputWords) }
+            }
+            .map { normalisedWordList(in: $0.term) }
+            .filter { !$0.isEmpty }
         return anchors(in: output, languageCode: languageCode).filter { anchor in
             guard !isGrounded(anchor.text, in: inputWords) else { return false }
             return !termWords.contains { isGrounded(anchor.text, in: $0) }
+        }
+    }
+
+    /// Whether `words` appear in `inputWords` as consecutive words, exactly once
+    /// folded. Stricter than `isGrounded`, which tolerates a near spelling: this is
+    /// what proves a vocabulary term was spoken.
+    private static func holdsWords(_ words: [String], in inputWords: [String]) -> Bool {
+        guard !words.isEmpty, words.count <= inputWords.count else { return false }
+        return (0...(inputWords.count - words.count)).contains { start in
+            inputWords[start..<(start + words.count)].elementsEqual(words)
         }
     }
 

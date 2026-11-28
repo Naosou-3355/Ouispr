@@ -18,18 +18,23 @@ import Foundation
 ///    generator's closeness: equal skeletons, equal phonetic keys, or a few edits
 ///    (`ouispeur` → `Ouispr`, `cloud code` → `Claude Code`). An unrelated word
 ///    (`chat` → `chien`) is a change of mind, not a misspelling.
-/// 5. **Not two ordinary words.** When every word on both sides is a dictionary word
-///    and the correction adds no capital, it is grammar (`ces` → `ses`) or word
-///    choice, and learning it would rewrite a correct word everywhere.
-/// 6. **A case change only for a proper noun.** `ouispr` → `Ouispr` is the commonest
-///    mangling of a name and is learned; `bonjour` → `Bonjour`, a capital at the start
-///    of a sentence, is not. A case-only change is accepted when the correction has a
-///    capital inside a word (`whisperkit` → `WhisperKit`, `ios` → `iOS`) or when one of
-///    its words is not a dictionary word.
+/// 5. **Never a dictionary word on the engine's side.** `VocabularyReplacer` applies a
+///    variant everywhere, whatever the words around it, so learning `cloud` → `Claude`
+///    would turn every later « cloud computing » into « Claude computing », and `ces` →
+///    `ses` would rewrite a correct word in every sentence. A pair whose source holds
+///    a known word, in any of the checked languages, is refused whatever its target.
+///    Such pairs are left to a future feature that applies a variant only next to its
+///    `contextWords`, or to the user adding the variant by hand.
+/// 6. **Not two proper nouns.** A source capitalized like a name (`Martin`) corrected
+///    to another name (`Martine`) is two people, not a misspelling: refused. An
+///    all-capitals source (`OUISPER`) is not read as a name.
+/// 7. **A case change only for a word the dictionary does not know.** `ouispr` →
+///    `Ouispr` is the commonest mangling of a name and is learned; `bonjour` →
+///    `Bonjour`, a capital at the start of a sentence, is not (rule 5).
 ///
-/// `isKnownWord` is nil in the keyboard, which has no system dictionary to ask: rules 5
-/// and 6 then pass, and OuisprApp applies the whole filter again, with its dictionary,
-/// before counting anything (`VocabularyLearner`).
+/// `isKnownWord` is nil when the caller has no dictionary to ask: rules 5 and 7 then
+/// pass, and OuisprApp applies the whole filter again, with its dictionary, before
+/// counting anything (`VocabularyLearner`).
 public enum VocabularyLearningFilter {
 
     /// Most words on either side.
@@ -53,18 +58,18 @@ public enum VocabularyLearningFilter {
         // Rule 3: the same letters, case and accents included.
         guard sourceLetters != targetLetters else { return false }
 
-        if sourceLetters.lowercased() == targetLetters.lowercased() {
-            return acceptsCaseChange(targetWords, isKnownWord: isKnownWord)
-        }
-
-        guard SpellingSimilarity.spanScore(source, canonical: target, wordCount: sourceWords.count) != nil else {
+        // Rule 5: an ordinary word on the engine's side is never learned silently.
+        if let isKnownWord, pieces(source).contains(where: { isKnownWord($0.lowercased()) }) {
             return false
         }
-        if let isKnownWord {
-            let ordinary = pieces(source).allSatisfy(isKnownWord) && pieces(target).allSatisfy(isKnownWord)
-            if ordinary && !addsCapital(source: source, target: target) { return false }
-        }
-        return true
+
+        // Rule 7: a case-only change whose source the dictionary does not know.
+        if sourceLetters.lowercased() == targetLetters.lowercased() { return true }
+
+        // Rule 6: two proper nouns.
+        if looksLikeAName(source), looksLikeAName(target) { return false }
+
+        return SpellingSimilarity.spanScore(source, canonical: target, wordCount: sourceWords.count) != nil
     }
 
     /// The first of a span's alternatives the filter accepts, if any.
@@ -75,20 +80,11 @@ public enum VocabularyLearningFilter {
 
     // MARK: - Rules
 
-    private static func acceptsCaseChange(_ targetWords: [Substring], isKnownWord: ((String) -> Bool)?) -> Bool {
-        // `WhisperKit`, `iOS`, `OpenAI`: a capital after a word's first letter.
-        let innerCapital = targetWords.contains { word in
-            word.dropFirst().contains(where: \.isUppercase)
-        }
-        if innerCapital { return true }
-        guard let isKnownWord else { return true }
-        return targetWords.flatMap { pieces(String($0)) }.contains { !isKnownWord($0.lowercased()) }
-    }
-
-    /// A capital in the correction where the engine had none: `cloud code` →
-    /// `Claude Code` names something, `ces` → `ses` does not.
-    private static func addsCapital(source: String, target: String) -> Bool {
-        target.filter(\.isUppercase).count > source.filter(\.isUppercase).count
+    /// Capitalized like a name: a capital first letter and a lowercase letter after it.
+    /// `Martin` is, `OUISPER` and `ouisper` are not.
+    private static func looksLikeAName(_ text: String) -> Bool {
+        guard let first = text.first(where: \.isLetter), first.isUppercase else { return false }
+        return text.contains(where: \.isLowercase)
     }
 
     private static func isAddressOrNumber(_ text: String) -> Bool {

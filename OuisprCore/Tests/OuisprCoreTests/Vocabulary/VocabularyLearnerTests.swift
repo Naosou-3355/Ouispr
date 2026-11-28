@@ -88,7 +88,7 @@ final class VocabularyLearnerTests: XCTestCase {
 
     func testTheEngineSpellingIsComparedIgnoringCase() {
         let learner = makeLearner()
-        learner.observe([observation("Ouisper", "Ouispr", "a")])
+        learner.observe([observation("OUISPER", "Ouispr", "a")])
         XCTAssertEqual(learner.observe([observation("ouisper", "Ouispr", "b")]).count, 1)
     }
 
@@ -242,6 +242,24 @@ final class VocabularyLearnerTests: XCTestCase {
         XCTAssertEqual(inbox.pending(), [observation("ouisper", "Ouispr", "a1")])
         inbox.replace([], forDictation: "a1")
         XCTAssertEqual(inbox.pending(), [])
+    }
+
+    func testInboxKeepsAtMostFiftyDictationsAndDropsTheOldest() throws {
+        let total = VocabularyLearningInbox.maximumFiles + 5
+        let base = Date(timeIntervalSince1970: 1_000_000)
+        for index in 0..<total {
+            let key = String(format: "%04x", index)
+            inbox.replace([observation("ouisper", "Ouispr", key)], forDictation: key)
+            // Distinct, increasing dates, whatever the file system's resolution.
+            try FileManager.default.setAttributes(
+                [.modificationDate: base.addingTimeInterval(Double(index))],
+                ofItemAtPath: inbox.root.appendingPathComponent("\(key).json").path
+            )
+        }
+        let keys = Set(inbox.pending().map(\.dictationKey))
+        XCTAssertEqual(keys.count, VocabularyLearningInbox.maximumFiles)
+        XCTAssertFalse(keys.contains("0000"), "the oldest went first")
+        XCTAssertTrue(keys.contains(String(format: "%04x", total - 1)), "the newest stays")
     }
 
     func testInboxRefusesAKeyThatIsNotHex() {
