@@ -31,7 +31,7 @@ class KeyboardState: ObservableObject {
     /// at every instant, and this property is assigned from six places. The same
     /// funnel argument as `dictationStatus` and `ownership` applies -- a property
     /// observer is the only path none of them can bypass, so the two cannot drift.
-    // Settable from `InKeyboardDictation.swift` (Ouispr Beta), which opens its own sessions.
+    /// Settable from `InKeyboardDictation.swift` (Ouispr Beta), which opens its own sessions.
     var activeSessionID: String? {
         didSet {
             guard oldValue != activeSessionID else { return }
@@ -345,7 +345,7 @@ class KeyboardState: ObservableObject {
     /// keyboard process teleports the user into the app they were in *last* time, and
     /// `SharedKeys.sourceAppScheme` was deleted rather than reused for exactly that
     /// reason. In memory, for one hand-off, consumed on read.
-    // Not private: read by `fallBackToOpeningApp` in `InKeyboardDictation.swift`.
+    /// Not private: read by `fallBackToOpeningApp` in `InKeyboardDictation.swift`.
     var pendingHostId: String?
 
     /// Closure to open a URL from the keyboard extension.
