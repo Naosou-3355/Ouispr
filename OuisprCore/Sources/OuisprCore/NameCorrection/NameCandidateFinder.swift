@@ -30,12 +30,14 @@ public struct NameCandidate: Equatable, Sendable {
 ///   is also why the lexicon leaves out names that are everyday words (`Orange`,
 ///   `Total`): each would cost a model call on every dictation that uses the word.
 /// - The same **phonetic key** as the name (`SpellingSimilarity.phoneticKey`, which
-///   makes `quartier` and `Cartier` both `kartier`), or, for a **single word**, one
-///   edit apart when they start with the same sound and the longer has at least four
-///   (`klud` for `cloud` and `klod` for `Claude`, `apel` for `appel` and `apl` for
-///   `Apple`). Two keys of three sounds get no slack: at that length one edit reaches
-///   half the dictionary. A stretch of several words gets none either, because one
-///   edit is what lets `notion le` pass for `Notion` and swallow the `le`.
+///   makes `quartier` and `Cartier` both `kartier`), or one edit apart when they
+///   **start and end** with the same sound and the longer has at least four (`klud`
+///   for `cloud` and `klod` for `Claude`, `apel` for `appel` and `apl` for `Apple`,
+///   `lakot` for `la côte` and `lakost` for `Lacoste`). Two keys of three sounds get
+///   no slack: at that length one edit reaches half the dictionary. The same last
+///   sound is what keeps a neighbouring word out: without it `notion le` passes for
+///   `Notion` and swallows the `le`, and `appli` passes for `Apple` (both measured on
+///   the Mac bench, 28 Nov 2026).
 public enum NameCandidateFinder {
 
     /// The longest stretch compared, in words: `louis vuitton` is two, `van cleef
@@ -74,8 +76,6 @@ public enum NameCandidateFinder {
                 var best: NameCandidate?
                 for name in names where spoken != name.entry.name {
                     guard var distance = distance(key, name.key) else { continue }
-                    // Slack is for one word only (see the type's notes).
-                    if distance > 0, length > 1 { continue }
                     // Rank: a new spelling of the sound, then the name's own letters
                     // written another way, then one sound apart.
                     distance = distance > 0 ? 2 : (name.skeleton == skeleton ? 1 : 0)
@@ -105,7 +105,8 @@ public enum NameCandidateFinder {
     static func distance(_ lhs: String, _ rhs: String) -> Int? {
         if lhs == rhs { return 0 }
         guard min(lhs.count, rhs.count) >= minimumKey, max(lhs.count, rhs.count) >= minimumKeyForSlack,
-              lhs.first == rhs.first, abs(lhs.count - rhs.count) <= 1 else { return nil }
+              lhs.first == rhs.first, lhs.last == rhs.last,
+              abs(lhs.count - rhs.count) <= 1 else { return nil }
         return SpellingSimilarity.editDistance(lhs, rhs, atMost: 1) <= 1 ? 1 : nil
     }
 

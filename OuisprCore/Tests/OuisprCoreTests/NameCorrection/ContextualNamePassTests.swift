@@ -51,6 +51,13 @@ final class ContextualNamePassTests: XCTestCase {
         XCTAssertEqual(candidates("J'ai noté dans notion le signal de départ."), ["notion→Notion"])
     }
 
+    func testOneSoundApartMustKeepTheLastSound() {
+        // `apli` against `apl`: the extra sound is at the end, so `appli` is not Apple.
+        XCTAssertEqual(candidates("Mon appli ne reçoit plus les messages."), [])
+        // Two words, one sound apart, same first and last sound.
+        XCTAssertEqual(candidates("Un polo la côte en solde."), ["la côte→Lacoste"])
+    }
+
     func testANewSpellingOfTheSoundIsTriedBeforeTheNamesOwnLetters() async {
         let arbiter = ScriptedArbiter()
         let text = "Note dans notion, puis chez le clerc et une bague quartier."
