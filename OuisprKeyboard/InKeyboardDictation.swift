@@ -543,3 +543,57 @@ enum InKeyboardAudioSession {
         }
     }
 }
+
+// MARK: - The tap, from KeyboardState
+
+extension KeyboardState {
+
+    /// Take this tap in the keyboard when the app cannot record it from the background
+    /// (`InKeyboardDictationPolicy.route`). True when the tap is handled: recorded here,
+    /// or refused for the microphone. False leaves today's path to run.
+    func takeTapInKeyboardIfPossible() -> Bool {
+        MainActor.assumeIsolated {
+            let dictation = InKeyboardDictation.shared
+            switch dictation.route(for: self) {
+            case .app:
+                return false
+            case .microphoneDenied:
+                dictation.refuseForMicrophone()
+                return true
+            case .inKeyboard:
+                activeSessionID = String(UUID().uuidString.prefix(8))
+                logProbe("startRecording", details: "route=inKeyboard \(sessionDetails())")
+                PersistentLog.log(.keyboardMicTapped)
+                markRequested()
+                dictation.start(for: self)
+                return true
+            }
+        }
+    }
+
+    /// Today's path for a tap nobody in the background took: open OuisprApp to record,
+    /// or on its preparation screen when its model is not ready. Called by the 500 ms
+    /// fallback of `KeyboardState.startRecording` and by the safety net above.
+    func fallBackToOpeningApp(reason: String) {
+        if let deferral = preparationDeferral() {
+            forceResetToIdle()
+            deferRecordingForModelPreparation(
+                reason: "model became unready before fallback URL (\(deferral))"
+            )
+            return
+        }
+        logProbe("fallbackOpenURL", details: "reason=\(reason) \(sessionDetails())")
+        // App didn't respond — not running. Open URL to launch it.
+        //
+        // The host resolved at the tap rides along as `&hostId=` (#23), and is
+        // consumed here so it cannot be reused by a later hand-off. A nil host
+        // simply omits the parameter and the app shows the swipe-back overlay,
+        // which is what it does today.
+        let hostId = pendingHostId
+        pendingHostId = nil
+        guard let url = KeyboardDictationURL.dictationURL(intent: .record, hostId: hostId) else {
+            return
+        }
+        openOuisprURL(url)
+    }
+}

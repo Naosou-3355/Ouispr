@@ -31,7 +31,8 @@ class KeyboardState: ObservableObject {
     /// at every instant, and this property is assigned from six places. The same
     /// funnel argument as `dictationStatus` and `ownership` applies -- a property
     /// observer is the only path none of them can bypass, so the two cannot drift.
-    private(set) var activeSessionID: String? {
+    // Settable from `InKeyboardDictation.swift` (Ouispr Beta), which opens its own sessions.
+    var activeSessionID: String? {
         didSet {
             guard oldValue != activeSessionID else { return }
             sessionStartedAt = activeSessionID == nil ? nil : Date()
@@ -344,7 +345,8 @@ class KeyboardState: ObservableObject {
     /// keyboard process teleports the user into the app they were in *last* time, and
     /// `SharedKeys.sourceAppScheme` was deleted rather than reused for exactly that
     /// reason. In memory, for one hand-off, consumed on read.
-    private var pendingHostId: String?
+    // Not private: read by `fallBackToOpeningApp` in `InKeyboardDictation.swift`.
+    var pendingHostId: String?
 
     /// Closure to open a URL from the keyboard extension.
     /// WHY a closure: KeyboardState is not a SwiftUI View, so it cannot use
@@ -625,7 +627,6 @@ class KeyboardState: ObservableObject {
     func requestStop() {
         let tapTime = Date()
         logProbe("requestStop", details: sessionDetails())
-        // The keyboard's own dictation (Ouispr Beta): nothing to tell the app.
         if MainActor.assumeIsolated({ InKeyboardDictation.shared.stop() }) { return }
 
         // A stop tapped by a keyboard that never started this dictation (#261). The
@@ -665,7 +666,6 @@ class KeyboardState: ObservableObject {
     /// while the Darwin notification tells the app to clean up its side.
     func requestCancel() {
         logProbe("requestCancel", details: sessionDetails())
-        // The keyboard's own dictation (Ouispr Beta) resets everything itself.
         if MainActor.assumeIsolated({ InKeyboardDictation.shared.cancel() }) { return }
         defaults.set(true, forKey: SharedKeys.cancelRequested)
         defaults.synchronize()
@@ -1455,9 +1455,7 @@ class KeyboardState: ObservableObject {
             KeyboardPolishCoordinator.shared.prewarm()
         }
 
-        // Ouispr Beta: a cold app no longer means opening it. The keyboard records and
-        // transcribes this tap itself (`InKeyboardDictation`), before the preparation
-        // hand-off below, which is about the app's model and not used by that path.
+        // Ouispr Beta: a cold app is no longer opened (`InKeyboardDictation`).
         if takeTapInKeyboardIfPossible() { return }
 
         // Issue #262: a model load is now a prepare-only handoff. Opening Ouispr
@@ -1517,32 +1515,6 @@ class KeyboardState: ObservableObject {
         }
     }
 
-    /// Today's path for a tap nobody in the background took: open OuisprApp to record,
-    /// or on its preparation screen when its model is not ready. Called by the 500 ms
-    /// fallback above and by the in-keyboard path's safety net (Ouispr Beta).
-    func fallBackToOpeningApp(reason: String) {
-        if let deferral = preparationDeferral() {
-            forceResetToIdle()
-            deferRecordingForModelPreparation(
-                reason: "model became unready before fallback URL (\(deferral))"
-            )
-            return
-        }
-        logProbe("fallbackOpenURL", details: "reason=\(reason) \(sessionDetails())")
-        // App didn't respond — not running. Open URL to launch it.
-        //
-        // The host resolved at the tap rides along as `&hostId=` (#23), and is
-        // consumed here so it cannot be reused by a later hand-off. A nil host
-        // simply omits the parameter and the app shows the swipe-back overlay,
-        // which is what it does today.
-        let hostId = pendingHostId
-        pendingHostId = nil
-        guard let url = KeyboardDictationURL.dictationURL(intent: .record, hostId: hostId) else {
-            return
-        }
-        openOuisprURL(url)
-    }
-
     /// Open Ouispr without creating a recording request. The user explicitly
     /// starts dictation with a second tap once preparation has completed (#262).
     private func openModelPreparation() {
@@ -1559,7 +1531,7 @@ class KeyboardState: ObservableObject {
     /// `reason` has no default since #542: there are now two causes behind every one of the
     /// three call sites, and a caller that does not say which leaves the log unable to tell
     /// a load in progress from a compile that has not begun.
-    private func deferRecordingForModelPreparation(reason: String) {
+    func deferRecordingForModelPreparation(reason: String) {
         PersistentLog.log(.dictationDeferred(reason: reason))
         openModelPreparation()
     }
@@ -1990,34 +1962,6 @@ extension KeyboardState {
     }
 }
 
-// MARK: - Dictation inside the keyboard (Ouispr Beta)
-
-extension KeyboardState {
-
-    /// Take this tap in the keyboard when the app cannot record it from the background
-    /// (`InKeyboardDictationPolicy.route`). Returns true when the tap is handled: recorded
-    /// here, or refused for the microphone. False leaves today's path to run.
-    func takeTapInKeyboardIfPossible() -> Bool {
-        MainActor.assumeIsolated {
-            let dictation = InKeyboardDictation.shared
-            switch dictation.route(for: self) {
-            case .app:
-                return false
-            case .microphoneDenied:
-                dictation.refuseForMicrophone()
-                return true
-            case .inKeyboard:
-                activeSessionID = String(UUID().uuidString.prefix(8))
-                logProbe("startRecording", details: "route=inKeyboard \(sessionDetails())")
-                PersistentLog.log(.keyboardMicTapped)
-                markRequested()
-                dictation.start(for: self)
-                return true
-            }
-        }
-    }
-}
-
 // MARK: - Pre-A14 keyboard dictation gate (#635)
 
 extension KeyboardState {
@@ -2111,7 +2055,7 @@ extension KeyboardState {
 
     /// Prefer the extension context because the SwiftUI openURL callback has no
     /// success result and can fail silently in a keyboard extension.
-    private func openOuisprURL(_ url: URL) {
+    func openOuisprURL(_ url: URL) {
         if controller?.extensionContext != nil {
             openURLFromExtension(url) { [weak self] succeeded in
                 guard !succeeded else { return }
