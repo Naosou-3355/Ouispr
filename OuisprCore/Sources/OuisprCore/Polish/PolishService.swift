@@ -89,6 +89,7 @@ public final class PolishService {
             self.appleFMEngine = TranslateRoutingPolishEngine(
                 wrapping: AppleFoundationModelsPolishEngine(), budget: translationBudget, appState: appState
             )
+            self.nameArbiter = AppleFoundationModelsNameArbiter()
         } else {
             self.appleFMEngine = nil
         }
@@ -105,6 +106,9 @@ public final class PolishService {
         self.init(sink: sink)
         self.fixedEngine = engine
         self.now = now
+        // A test opts into the name pass by setting its own arbiter; it never
+        // reaches the real model by accident.
+        self.nameArbiter = nil
     }
 
     /// Resolve the engine for this call. Re-checked on every `polish()` so a
@@ -241,6 +245,9 @@ public final class PolishService {
         // it is armed right before this method is called. #573's declined list checks
         // the remaining budget against it before any second model call.
         let polishStart = now()
+        // Lot 1.12: a name the engine heard as an ordinary word (« bague quartier »)
+        // is restored before anything else reads the text. See `ContextualNamePass`.
+        let raw = await restoringNames(in: raw)
         let call = PolishCall(raw: raw, languagePolicy: languagePolicy,
                               recordingDuration: recordingDuration, engineRaw: engineRaw)
         if let armed = smartMode, !armed.runs(onInputOfLength: raw.count) {
@@ -251,6 +258,50 @@ public final class PolishService {
               failure.reason == Self.tooFewListItemsReason else { return outcome }
         return await replaceDeclinedList(armed, outcome: outcome, failure: failure, call: call,
                                          elapsed: now().timeIntervalSince(polishStart))
+    }
+
+    // MARK: - Contextual names (lot 1.12)
+
+    /// The judge of `ContextualNamePass`, or nil where the on-device model does not
+    /// exist. Settable for tests.
+    var nameArbiter: NameArbiter?
+
+    /// Run `ContextualNamePass` when it can: the model is available, the polish is
+    /// switched on (the pass is part of the processing the user turned on), and the
+    /// keyboard's watchdog leaves room for at least one candidate after the polish.
+    private func restoringNames(in raw: String) async -> String {
+        guard let arbiter = nameArbiter,
+              fixedEngine != nil || PolishAvailability.isAppleFMAvailable,
+              defaults.bool(forKey: SharedKeys.polishEnabled) else { return raw }
+        let budget = Self.nameBudget(forCharacters: raw.count)
+        let userTerms = VocabularyAvailability.isEntitled
+            ? VocabularyStore.loadEntries().filter(\.isEnabled).map(\.term)
+            : []
+        let start = now()
+        let outcome = await ContextualNamePass.run(
+            raw, lexicon: NameLexicon.entries(userTerms: userTerms), arbiter: arbiter, budget: budget
+        )
+        if outcome.candidates > 0 {
+            let elapsed = Int(now().timeIntervalSince(start) * 1000)
+            PersistentLog.log(.diagnosticProbe(
+                component: "ContextualNamePass", instanceID: "polish", action: "ran",
+                details: "candidates=\(outcome.candidates) asked=\(outcome.asked) replaced=\(outcome.replaced) ms=\(elapsed) budgetMs=\(Int(budget * 1000))"
+            ))
+        }
+        return outcome.text
+    }
+
+    /// The time the name pass may take on an input of `characters`: what the
+    /// keyboard's watchdog (`PolishTimeBudget`) leaves once the polish's expected
+    /// duration and #573's safety margin are set aside, capped at two candidates.
+    /// The narrowest point is around 375 characters, where the watchdog sits on its
+    /// 15 s floor while the polish is already long: about 1.4 s, one candidate.
+    static func nameBudget(forCharacters characters: Int) -> TimeInterval {
+        let ceiling = PolishTimeBudget.generationCeiling(forCharacters: characters)
+        let polish = Double(max(0, characters)) * SmartModeListCheck.expectedSecondsPerCharacter
+        let left = ceiling - polish - SmartModeListCheck.safetyMargin
+        let cap = Double(ContextualNamePass.maximumCandidates) * ContextualNamePass.secondsPerCandidate
+        return max(0, min(cap, left))
     }
 
     /// The `SmartModeFailure.reason` a path returns when #573's output check declined a
