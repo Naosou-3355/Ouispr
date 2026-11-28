@@ -10,7 +10,7 @@ import OuisprCore
 /// transcribing shimmer, success flash) that give the user clear feedback
 /// about the dictation lifecycle. The inline micIcon only had basic color changes.
 ///
-/// The bar has two presentations (#241) and keeps its 52 pt in both, so opening
+/// The bar has two presentations (#241) and keeps its height in both, so opening
 /// the panel is a content swap and not a resize. In an area that has produced four
 /// layout regressions (#166 and family), that property matters more than anything
 /// else in the design:
@@ -177,7 +177,7 @@ struct ToolbarView: View {
 
     /// Coordinate space the fan gesture reports in. Declared here and named by
     /// `KeyboardRootView`, which owns the view it is attached to: the drag has to be
-    /// measured against the whole keyboard area, not against the 52 pt bar the
+    /// measured against the whole keyboard area, not against the bar the
     /// gesture starts in.
     static let fanCoordinateSpace = "ouisprKeyboardArea"
 
@@ -241,18 +241,28 @@ struct ToolbarView: View {
         // Push content down so the mic ring/glow doesn't get clipped by the
         // iOS keyboard container's native top border (~2pt separator).
         .padding(.top, 4)
-        // WHY 52pt: The AnimatedMicButton pill (36pt tall) has ring/glow effects
-        // extending to 46pt. With 4pt top padding, 52pt total provides enough
-        // breathing room above and below the pill without clipping.
+        // 44 pt of content under the 4 pt inset: the 36 pt controls sit in 44 pt
+        // frames, and the pill's ring/glow (46 pt) overflows by a point each side,
+        // which nothing clips (the hosting view does not clip).
         .frame(height: Self.toolbarHeight)
     }
 
-    /// The bar's height, in both presentations. Named rather than inlined because the
-    /// fan gesture subtracts it to turn a root-space drag into a fan-space one, and a
-    /// second literal 52 would be a silent one-notch offset on every row boundary.
-    /// `KeyboardRootView` and `KeyboardViewController` hold their own copies for
-    /// their own layout; this one belongs to the bar itself.
-    static let toolbarHeight: CGFloat = 52
+    /// The bar's height, in both presentations, and the only copy of it: the
+    /// controller's height sum, the root view's layout, the listening screen's and the
+    /// voice note reader's top rows and the fan's drag offset all read this one, so
+    /// they cannot drift apart.
+    ///
+    /// WHY 48 and not 52: on iOS 26+ the system glass behind a third-party keyboard
+    /// starts at the top of the keyboard's own view, so this band alone decides where
+    /// the keyboard's top edge sits above the key grid. Apple's keyboard puts 52 pt of
+    /// glass above its first key (its 44 pt suggestion bar and margins); the grid's
+    /// cells already carry 5.5 pt above the key, so 48 here puts Ouispr's top edge on
+    /// Apple's on the 6.9" iPhone (measured 609 pt for both, iOS 27.2 simulator).
+    /// 48 is also the floor for the 4 pt inset plus 44 pt control frames.
+    ///
+    /// Changing it changes the declared total (`computeKeyboardHeight` adds it to
+    /// the grid) — a value, not when or how the height is declared (#166).
+    static let toolbarHeight: CGFloat = 48
 
     // MARK: - Presentations
 
@@ -758,7 +768,7 @@ struct ToolbarView: View {
     ///
     /// The Full Access bar's footnote, secondary, minus its icon: this bar keeps the ☰
     /// on its left, so the sentence has the width between two pills and no more. One
-    /// line that shrinks a little rather than wraps, so the bar keeps its 52 pt (#166).
+    /// line that shrinks a little rather than wraps, so the bar keeps its height (#166).
     ///
     /// The copy names the device, not the chip: the user cannot act on "A12", and the
     /// onboarding already told them the reason when they added the keyboard.
@@ -874,7 +884,7 @@ struct ToolbarView: View {
     /// accent tint of Undo: the pill offers, it does not revert anything, and it
     /// appears on every selection, where an accent capsule would shout. « Ajouté » is
     /// the one moment it takes the accent, because that is the confirmation. Fixed
-    /// glyph sizes and one line, so the 52 pt bar cannot grow (#166).
+    /// glyph sizes and one line, so the bar cannot grow (#166).
     private func vocabularyPillButton(_ pill: ToolbarCentreSlot.VocabularyPill) -> some View {
         let isAdded: Bool
         if case .added = pill { isAdded = true } else { isAdded = false }
@@ -914,7 +924,7 @@ struct ToolbarView: View {
     /// Accent, like Undo, because it is the other control in this slot that acts on a
     /// dictation; not red, for #313's reason. The copy names where the text is and not
     /// why it was interrupted: the cause is out of scope, and the app is the remedy.
-    /// Two lines at `.caption` fit the 52 pt bar, so the declared height cannot move
+    /// Two lines at `.caption` (about 32 pt) fit the bar's 44 pt of content, so the declared height cannot move
     /// (#166).
     private var recoveredTranscriptionBanner: some View {
         Button {
@@ -963,7 +973,7 @@ struct ToolbarView: View {
             .lineLimit(1)
             // The sentence is fixed and must not truncate; on the narrowest
             // supported width it gives up a little size instead. Single line
-            // either way, so the bar keeps its 52 pt (#166 and family).
+            // either way, so the bar keeps its height (#166 and family).
             .minimumScaleFactor(0.75)
             .padding(.leading, 6)
             .frame(maxWidth: .infinity)

@@ -4,7 +4,7 @@ import SwiftUI
 import OuisprCore
 
 /// The waiting transcripts, one page each, taking over the whole keyboard surface the
-/// way `RecordingOverlay` does: header in the toolbar's 52 pt band, the transcript,
+/// way `RecordingOverlay` does: header in the toolbar's band, the transcript,
 /// and one action row.
 ///
 /// ```
@@ -139,7 +139,7 @@ struct VoiceNoteReaderView: View {
 
     // MARK: - Header
 
-    /// 52 pt, the toolbar's band, with its 12 pt sides and 4 pt top inset: the `✕`
+    /// The toolbar's band (`ToolbarView.toolbarHeight`), with its 12 pt sides and 4 pt top inset: the `✕`
     /// lands exactly on the ☰ and `Delete` exactly on the mic pill, so nothing jumps
     /// when the reader opens.
     ///
@@ -161,7 +161,7 @@ struct VoiceNoteReaderView: View {
         .overlay { pageFacts }
         .padding(.horizontal, 12)
         .padding(.top, 4)
-        .frame(height: 52)
+        .frame(height: ToolbarView.toolbarHeight)
     }
 
     /// The centre slot: duration and language on one line, the page dots under them

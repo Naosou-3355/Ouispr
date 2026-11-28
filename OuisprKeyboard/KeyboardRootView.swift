@@ -96,8 +96,8 @@ struct KeyboardRootView: View {
     /// chain. We capture it here and inject it into KeyboardState via .onAppear.
     @Environment(\.openURL) private var openURL
 
-    /// Fixed toolbar height, matching `KeyboardViewController.toolbarHeight`.
-    private let toolbarHeight: CGFloat = 52
+    /// The toolbar band's height, read from its single definition in `ToolbarView`.
+    private let toolbarHeight = ToolbarView.toolbarHeight
 
     /// What this view presents.
     ///
@@ -179,7 +179,7 @@ struct KeyboardRootView: View {
         state.togglePanelPresentation()
     }
 
-    /// The 52 pt bar, in whichever of its two presentations the mode calls for.
+    /// The toolbar band, in whichever of its two presentations the mode calls for.
     ///
     /// The suggestion slots are only filled in `.keys`: every other presentation
     /// hides the key grid, so there is no word being typed to suggest for.
@@ -363,7 +363,7 @@ struct KeyboardRootView: View {
                 // ever highlighted, in six consecutive runs.
                 //
                 // A gesture that spans a mode change needs a view that survives one.
-                // Nothing else about the layout changes: the bar is still 52 pt in
+                // Nothing else about the layout changes: the bar keeps its height in
                 // every presentation, and the area below it is still measured by the
                 // same `GeometryReader`s — they now measure only the area, which is
                 // what they always wanted.
@@ -372,7 +372,7 @@ struct KeyboardRootView: View {
             }
         }
         // The fan's drag is measured against the whole keyboard area, not against the
-        // 52 pt bar it starts in: the finger travels from the mic down over rows that
+        // bar it starts in: the finger travels from the mic down over rows that
         // are somebody else's view (#79). Named here because this is the view that
         // spans both.
         .coordinateSpace(name: ToolbarView.fanCoordinateSpace)

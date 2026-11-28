@@ -53,7 +53,7 @@ class KeyboardViewController: UIInputViewController {
     private var heightConstraint: NSLayoutConstraint?
 
     /// Height constraint for the SwiftUI hosting view (toolbar + recording overlay).
-    /// Changes from toolbarHeight (52pt) to full height when recording overlay is active.
+    /// Changes from toolbarHeight to full height when recording overlay is active.
     private var hostingHeightConstraint: NSLayoutConstraint?
 
     /// Idle-state bottom anchor: hosting sits directly above the keyboard.
@@ -68,8 +68,8 @@ class KeyboardViewController: UIInputViewController {
     /// keyboard area without leaving stripes off-screen.
     private var hostingBottomToInputBottom: NSLayoutConstraint?
 
-    /// Fixed toolbar height matching ToolbarView (52pt: 48pt content + 4pt top padding).
-    private let toolbarHeight: CGFloat = 52
+    /// The toolbar band's height, read from its single definition in `ToolbarView`.
+    private let toolbarHeight = ToolbarView.toolbarHeight
 
     /// Whether viewWillAppear has fired at least once. Guards the Combine handler
     /// from changing hosting height before the controller is registered with KeyboardState.
@@ -276,7 +276,7 @@ class KeyboardViewController: UIInputViewController {
 
         // Prevent SwiftUI content from fighting the height constraint.
         // WHY: UIHostingController sets compression resistance at .defaultHigh (750).
-        // When content switches from RecordingOverlay (full height) to ToolbarView (52pt),
+        // When content switches from RecordingOverlay (full height) to ToolbarView (toolbarHeight),
         // the stale intrinsic size can compete with our constraint at equal priority.
         // NOTE: Only lower compression resistance, NOT content hugging — the hosting view
         // must be able to EXPAND to full height during recording overlay.
