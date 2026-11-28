@@ -146,8 +146,8 @@ final class VocabularyStoreTests: XCTestCase {
         try? Data(json.utf8).write(to: fileURL)
         let store = makeStore()
         XCTAssertEqual(store.entries.map(\.term), ["Systeko"])
-        XCTAssertEqual(store.entries.first?.hasEffect, false,
-                       "it must load, and it must still say it does nothing")
+        XCTAssertEqual(store.entries.first?.hasVariants, false,
+                       "it must load, and it must still say it replaces nothing exactly")
     }
 
     /// #819: a term saved on its own, to watch, is written and survives a relaunch.

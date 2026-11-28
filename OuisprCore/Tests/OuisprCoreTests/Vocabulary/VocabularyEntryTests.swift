@@ -78,19 +78,27 @@ final class VocabularyEntryTests: XCTestCase {
     /// What the list row reads to say a term is waiting for a misspelling (#819):
     /// SwiftUI views live in OuisprApp, which has no test target, so the predicate
     /// lives on the model.
-    func testAnEntryWithNoVariantsHasNoEffect() {
-        XCTAssertEqual(VocabularyEntry(term: "Systeko")?.hasEffect, false)
-        XCTAssertEqual(VocabularyEntry(term: "Systeko", variants: ["systéko"])?.hasEffect, true)
+    func testAnEntryWithNoVariantsHasNoVariants() {
+        XCTAssertEqual(VocabularyEntry(term: "Systeko")?.hasVariants, false)
+        XCTAssertEqual(VocabularyEntry(term: "Systeko", variants: ["systéko"])?.hasVariants, true)
+    }
+
+    /// Lot 1.10: a term on its own has an effect again, through the fuzzy pass —
+    /// unless it is too short for that pass to recognise anything safely.
+    func testATermAloneHasAnEffectWhenTheFuzzyPassCanRecogniseIt() {
+        XCTAssertEqual(VocabularyEntry(term: "Systeko")?.hasEffect, true)
+        XCTAssertEqual(VocabularyEntry(term: "AI")?.hasEffect, false)
+        XCTAssertEqual(VocabularyEntry(term: "AI", variants: ["ai"])?.hasEffect, true)
     }
 
     /// A line of nothing but separators is a term saved on its own: the entry is
     /// constructible and listed as waiting, never as replacing an empty string.
     func testALineOfSeparatorsProducesAnEntryWithNoEffect() {
         let parsed = VocabularyEntry.variants(fromLine: " , ,, ")
-        XCTAssertEqual(VocabularyEntry(term: "Systeko", variants: parsed)?.hasEffect, false)
+        XCTAssertEqual(VocabularyEntry(term: "Systeko", variants: parsed)?.hasVariants, false)
     }
 
-    /// **The separation #819 depends on.** `hasEffect` decides what the row says;
+    /// **The separation #819 depends on.** `hasVariants` decides what the row says;
     /// `isValid` decides what may be stored, and the store filters on it at every
     /// load. Merging them would delete every term saved on its own, on the next
     /// launch, with nothing on screen to say so.
@@ -99,7 +107,7 @@ final class VocabularyEntryTests: XCTestCase {
             return XCTFail("entry should be constructible")
         }
         XCTAssertTrue(entry.isValid)
-        XCTAssertFalse(entry.hasEffect)
+        XCTAssertFalse(entry.hasVariants)
     }
 
     // MARK: - What comes off disk
@@ -165,5 +173,59 @@ final class VocabularyEntryTests: XCTestCase {
             return XCTFail("round trip should succeed")
         }
         XCTAssertEqual(decoded, [entry])
+    }
+
+    // MARK: - Context words and origin (lot 1.10)
+
+    /// A file written before lot 1.10 has neither field: it must decode, read as
+    /// unconditional and of unknown origin, and stay valid (the store drops invalid
+    /// entries at load).
+    func testAnEntryWrittenBeforeContextWordsDecodesWithDefaults() throws {
+        let json = Data("""
+        [{"id":"\(UUID().uuidString)","term":"Ouispr","variants":["ouisper"],\
+        "isEnabled":true,"dateAdded":"2026-09-07T10:00:00Z"}]
+        """.utf8)
+        let entries = try VocabularyStore.decoder.decode([VocabularyEntry].self, from: json)
+        XCTAssertEqual(entries.count, 1)
+        XCTAssertEqual(entries.first?.contextWords, [])
+        XCTAssertNil(entries.first?.origin)
+        XCTAssertEqual(entries.first?.isValid, true)
+    }
+
+    /// An origin a later build invents must not fail the entry, and with it the
+    /// whole `[VocabularyEntry]` file.
+    func testAnUnknownOriginDecodesAsNil() throws {
+        let json = Data("""
+        {"id":"\(UUID().uuidString)","term":"Ouispr","variants":[],"isEnabled":true,\
+        "dateAdded":"2026-09-07T10:00:00Z","origin":"telepathy","contextWords":["app"]}
+        """.utf8)
+        let entry = try VocabularyStore.decoder.decode(VocabularyEntry.self, from: json)
+        XCTAssertNil(entry.origin)
+        XCTAssertEqual(entry.contextWords, ["app"])
+    }
+
+    func testContextWordsAndOriginRoundTripAndSurviveTheHelpers() throws {
+        let entry = try XCTUnwrap(VocabularyEntry(
+            term: "Pivi", variants: [], dateAdded: Date(timeIntervalSince1970: 1_757_000_000),
+            contextWords: [" app ", "APP", "", "projet"], origin: .keyboard
+        ))
+        XCTAssertEqual(entry.contextWords, ["app", "projet"], "trimmed, emptied and case duplicates dropped")
+        XCTAssertTrue(entry.isValid)
+        XCTAssertEqual(entry.enabled(false).contextWords, ["app", "projet"])
+        XCTAssertEqual(entry.enabled(false).origin, .keyboard)
+        XCTAssertEqual(entry.addingVariants(["pivy"]).contextWords, ["app", "projet"])
+        XCTAssertEqual(entry.addingVariants(["pivy"]).origin, .keyboard)
+
+        let data = try VocabularyStore.encoder.encode([entry])
+        XCTAssertEqual(try VocabularyStore.decoder.decode([VocabularyEntry].self, from: data), [entry])
+    }
+
+    /// An entry using neither field is written in exactly the pre-1.10 shape, so a
+    /// downgrade reads it as it always did.
+    func testAnEntryWithoutTheNewFieldsIsWrittenWithoutThem() throws {
+        let entry = try XCTUnwrap(VocabularyEntry(term: "Ouispr"))
+        let json = String(decoding: try VocabularyStore.encoder.encode(entry), as: UTF8.self)
+        XCTAssertFalse(json.contains("contextWords"))
+        XCTAssertFalse(json.contains("origin"))
     }
 }

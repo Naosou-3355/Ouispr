@@ -31,6 +31,13 @@ import Foundation
 ///    in silence. Below the error, which is the newer and more urgent fact.
 /// 2. **Undo** (#266) — expires in seconds and on the first keystroke, and it is the
 ///    only alternative to holding backspace on a two-minute dictation.
+/// 2b. **Add to vocabulary** (lot 1.10) — the user selected a word in the host app:
+///    « Ajouter au vocabulaire + », then « Ajouté ✓ » for a moment, which undoes the
+///    add when tapped. Above the suggestions because a selection is not typing — the
+///    suggestions describe the word before the caret, and with a selection there is
+///    no caret to complete at — and below the undo, which expires sooner and acts on
+///    a whole dictation. Below the error and the recovered text for the same reason
+///    the undo is.
 /// 3. **Suggestions** — the keyboard's core job, and the reason the left slot yields
 ///    at all (`ToolbarView` needs the width for three legible slots).
 /// 3b. **Dictation unavailable** (#635) — a pre-A14 device, where the keyboard cannot
@@ -80,6 +87,17 @@ public enum ToolbarCentreSlot: Equatable, Sendable {
     /// The undo-insertion control (#266).
     case dictationUndo
 
+    /// The « Ajouter au vocabulaire » pill, in one of its two states (lot 1.10).
+    case vocabulary(VocabularyPill)
+
+    /// What the vocabulary pill says.
+    public enum VocabularyPill: Equatable, Sendable {
+        /// « Ajouter au vocabulaire + » for the selected term.
+        case offer(term: String)
+        /// « Ajouté ✓ » for a moment after the tap; a second tap undoes the add.
+        case added(term: String)
+    }
+
     /// The autocorrect suggestion bar.
     case suggestions
 
@@ -118,7 +136,7 @@ public enum ToolbarCentreSlot: Equatable, Sendable {
     case empty
 
     // swiftlint:disable function_parameter_count
-    // Eleven parameters because there are ten competitors and one of them needs a
+    // Twelve parameters (the twelfth is lot 1.10's pill) because there are ten competitors and one of them needs a
     // second fact to pick between its two shapes (#423). A table with nine rows
     // needs nine inputs. Wrapping them in a struct would move the seven names
     // one line up and add a type whose only job is to be unpacked here; the
@@ -131,6 +149,8 @@ public enum ToolbarCentreSlot: Equatable, Sendable {
     /// - Parameter isChoosingMode: whether the long-press fan is on screen.
     /// - Parameter recoveredTranscriptionPending: whether a refused dictation's text is
     ///   waiting in OuisprApp — `RecoveredTranscriptionChannel.current` (#860).
+    /// - Parameter vocabularyPill: the pill for the current selection, or nil when
+    ///   the selection is not a term worth offering (`VocabularySelectionCandidate`).
     /// - Parameter armedModeName: the armed mode's display name, or nil for Normal.
     /// - Parameter armedModeIsEffective: whether a dictation starting now would
     ///   actually run that mode — `SmartModeAvailability.forDictation` (#423). No
@@ -147,6 +167,7 @@ public enum ToolbarCentreSlot: Equatable, Sendable {
                                errorMessage: String?,
                                recoveredTranscriptionPending: Bool,
                                offersDictationUndo: Bool,
+                               vocabularyPill: VocabularyPill?,
                                hasSuggestions: Bool,
                                dictationUnavailable: Bool,
                                polishUnavailable: Bool,
@@ -158,6 +179,7 @@ public enum ToolbarCentreSlot: Equatable, Sendable {
         if let errorMessage { return .error(errorMessage) }
         if recoveredTranscriptionPending { return .recoveredTranscription }
         if offersDictationUndo { return .dictationUndo }
+        if let vocabularyPill { return .vocabulary(vocabularyPill) }
         if hasSuggestions { return .suggestions }
         if dictationUnavailable { return offersPanelHint ? .panelHint : .dictationUnavailable }
         if polishUnavailable { return .polishUnavailable }
@@ -177,12 +199,13 @@ public enum ToolbarCentreSlot: Equatable, Sendable {
     /// since #241 — that the keyboard language cannot be changed mid-word.
     ///
     /// The panel hint (#639) least of all: it points at the ☰, and the long press it
-    /// teaches is on the ☰.
+    /// teaches is on the ☰. The vocabulary pill neither: it is one short capsule, and
+    /// a user who just selected a word may still want the panel.
     public var evictsHamburger: Bool {
         switch self {
         case .error, .recoveredTranscription, .dictationUndo, .suggestions: return true
-        case .choosingMode, .dictationUnavailable, .polishUnavailable, .armedMode, .armedModeInactive,
-             .panelHint, .discoveryHint, .empty:
+        case .choosingMode, .vocabulary, .dictationUnavailable, .polishUnavailable, .armedMode,
+             .armedModeInactive, .panelHint, .discoveryHint, .empty:
             return false
         }
     }

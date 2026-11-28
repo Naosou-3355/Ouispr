@@ -193,6 +193,10 @@ struct OuisprApp: App {
         ModelHub.offlineMode = true
 
         PersistentLog.source = "APP"
+
+        // The dictionary the vocabulary's fuzzy step asks before rewriting a word
+        // (lot 1.10). Installed before any dictation can run.
+        DictationKnownWords.install()
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
         // Whether this launch happened before the first unlock after a boot (#868). Its
         // diagnostic writes a test key, so it waits for protected data like every other
@@ -425,6 +429,15 @@ struct OuisprApp: App {
                 .environmentObject(trialCoordinator)
                 .onOpenURL { url in
                     handleIncomingURL(url)
+                }
+                // The keyboard's « Ajouter au vocabulaire » requests (lot 1.10): this
+                // process is the vocabulary's only writer, so it applies them as it
+                // comes forward. Its own observer, not a line in the scene-phase
+                // switch below: the two do not depend on each other.
+                .onReceive(NotificationCenter.default.publisher(
+                    for: UIApplication.didBecomeActiveNotification
+                )) { _ in
+                    VocabularyStore.shared.drainKeyboardInbox()
                 }
                 .onReceive(NotificationCenter.default.publisher(
                     for: UIApplication.protectedDataDidBecomeAvailableNotification

@@ -74,6 +74,15 @@ struct ToolbarView: View {
     /// Removes the last dictation insertion. Re-checks the field before deleting.
     var onDictationUndoTap: (() -> Void)?
 
+    /// The « Ajouter au vocabulaire » pill for the host's selection, or nil (lot 1.10).
+    var vocabularyPill: ToolbarCentreSlot.VocabularyPill?
+
+    /// « Ajouter au vocabulaire + » was tapped.
+    var onVocabularyAddTap: (() -> Void)?
+
+    /// « Ajouté ✓ » was tapped: undo the add.
+    var onVocabularyAddedTap: (() -> Void)?
+
     /// Whether the hamburger panel currently fills the keyboard area (#241).
     /// Drives which of the two presentations above the bar renders.
     var isPanelOpen: Bool = false
@@ -306,6 +315,7 @@ struct ToolbarView: View {
             errorMessage: statusMessage,
             recoveredTranscriptionPending: showsRecoveredTranscription,
             offersDictationUndo: showsDictationUndo,
+            vocabularyPill: vocabularyPill,
             hasSuggestions: !suggestions.isEmpty,
             dictationUnavailable: !supportsDictation,
             polishUnavailable: showsPolishUnavailable,
@@ -328,6 +338,10 @@ struct ToolbarView: View {
         case .dictationUndo:
             dictationUndoButton
             Spacer()
+        case .vocabulary(let pill):
+            Spacer(minLength: 0)
+            vocabularyPillButton(pill)
+            Spacer(minLength: 0)
         case .suggestions:
             SuggestionBarView(
                 suggestions: suggestions,
@@ -851,6 +865,48 @@ struct ToolbarView: View {
         }
         .buttonStyle(GlassPressStyle())
         .accessibilityLabel(Text("Undo dictation insertion"))
+    }
+
+    /// « Ajouter au vocabulaire + », then « Ajouté ✓ » (lot 1.10), as in Wispr Flow's
+    /// "Add to Dictionary +".
+    ///
+    /// The bar's own light glass and ink, like the ☰ beside it, rather than the
+    /// accent tint of Undo: the pill offers, it does not revert anything, and it
+    /// appears on every selection, where an accent capsule would shout. « Ajouté » is
+    /// the one moment it takes the accent, because that is the confirmation. Fixed
+    /// glyph sizes and one line, so the 52 pt bar cannot grow (#166).
+    private func vocabularyPillButton(_ pill: ToolbarCentreSlot.VocabularyPill) -> some View {
+        let isAdded: Bool
+        if case .added = pill { isAdded = true } else { isAdded = false }
+        let term: String
+        switch pill {
+        case .offer(let value), .added(let value): term = value
+        }
+        return Button {
+            if isAdded { onVocabularyAddedTap?() } else { onVocabularyAddTap?() }
+        } label: {
+            HStack(spacing: 5) {
+                Text(isAdded ? "Added" : "Add to vocabulary")
+                    .font(.system(size: 15, weight: .semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Image(systemName: isAdded ? "checkmark" : "plus")
+                    .font(.system(size: 13, weight: .semibold))
+            }
+            .foregroundColor(isAdded ? .ouisprAccentText : .ouisprInk)
+            .padding(.horizontal, 14)
+            .frame(height: iconDiameter)
+            .ouisprGlass(in: AnyShape(Capsule()))
+            // Same split as `barIcon`: the capsule is what the eye sees, the 44 pt
+            // frame is what a finger hits.
+            .frame(height: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(GlassPressStyle())
+        .accessibilityIdentifier(isAdded ? "kbd.vocabulary.added" : "kbd.vocabulary.add")
+        .accessibilityLabel(isAdded
+            ? Text("Added \(term) to vocabulary. Double-tap to undo.")
+            : Text("Add \(term) to vocabulary"))
     }
 
     /// A dictation's text was produced and never typed, and is in OuisprApp (#860).

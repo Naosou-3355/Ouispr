@@ -2279,29 +2279,6 @@
         }
       }
     },
-    "Optional. Without a misspelling, this term changes nothing yet. Add one when you spot it." : {
-      "comment" : "Footer under the vocabulary variants field while a term is typed with no variant (#819): the term can be saved on its own, but replaces nothing until a misspelling is added.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Optional. Ohne Falschschreibung ändert dieser Begriff noch nichts. Füge eine hinzu, sobald du sie bemerkst."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Opcional. Sin una falta que corregir, este término aún no cambia nada. Añade una cuando la detectes."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Facultatif. Sans erreur à corriger, ce terme ne change rien pour l’instant. Ajoutez-en une dès que vous la repérez."
-          }
-        }
-      }
-    },
     "Polish isn't available in this build of Ouispr." : {
       "localizations" : {
         "fr" : {
@@ -2731,29 +2708,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Utiliser %@"
-          }
-        }
-      }
-    },
-    "Waiting for misspellings" : {
-      "comment" : "Subtitle of a vocabulary row saved without any variant (#819): the term replaces nothing until the user adds how Ouispr misspells it.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wartet auf Falschschreibungen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A la espera de faltas que corregir"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "En attente d’erreurs à corriger"
           }
         }
       }
@@ -7585,6 +7539,75 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Glissez vers la droite en bas de l'écran pour revenir"
+          }
+        }
+      }
+    },
+    "Recognized in dictations, protected in the keyboard" : {
+      "comment" : "Subtitle of a vocabulary row saved without any variant (#819, lot 1.10): Ouispr recognises close spellings of the term in dictations, and the keyboard never autocorrects it.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beim Diktieren erkannt, auf der Tastatur geschützt"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reconocido al dictar, protegido en el teclado"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reconnu en dictée, protégé au clavier"
+          }
+        }
+      }
+    },
+    "Protected in the keyboard" : {
+      "comment" : "Subtitle of a vocabulary row with no variant and a term too short to be recognised in dictations (lot 1.10): the keyboard never autocorrects it.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auf der Tastatur geschützt"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Protegido en el teclado"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Protégé au clavier"
+          }
+        }
+      }
+    },
+    "Optional. Without a misspelling, Ouispr already recognizes close spellings of this term and the keyboard never corrects it. Add one when you spot it." : {
+      "comment" : "Footer under the vocabulary variants field while a term is typed with no variant (#819, lot 1.10): the term can be saved on its own and already has an effect; a misspelling makes it exact.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Optional. Auch ohne Falschschreibung erkennt Ouispr ähnliche Schreibweisen dieses Begriffs, und die Tastatur korrigiert ihn nie. Füge eine hinzu, sobald du sie bemerkst."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opcional. Sin una falta que corregir, Ouispr ya reconoce las grafías parecidas de este término y el teclado nunca lo corrige. Añade una cuando la detectes."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Facultatif. Sans erreur à corriger, Ouispr reconnaît déjà les orthographes proches de ce terme, et le clavier ne le corrige jamais. Ajoutez-en une dès que vous la repérez."
           }
         }
       }

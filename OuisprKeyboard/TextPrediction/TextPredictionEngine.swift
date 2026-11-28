@@ -46,6 +46,12 @@ class TextPredictionEngine {
     private var supplementaryLexicon = SupplementaryLexicon.empty
     private let lexiconLock = NSLock()
 
+    /// The user's vocabulary terms (lot 1.10), as a second lexicon and as completions.
+    /// Same lock and same threads as the contacts lexicon above. Consulted after it:
+    /// a contact's text replacement is a stronger, older instruction than a term.
+    private var vocabularyLexicon = SupplementaryLexicon.empty
+    private var vocabularyTerms: [String] = []
+
     private init() {
         loadDictionaries(for: language)
     }
@@ -68,12 +74,27 @@ class TextPredictionEngine {
         lexiconLock.unlock()
     }
 
-    /// The lexicon's verdict on `word`, or nil when the lexicon does not know it.
+    /// Replaces the vocabulary terms (lot 1.10): a term is never autocorrected, takes
+    /// its stored casing when typed in lowercase (unless the dictionary knows it, as
+    /// for a contact), and is offered as a completion.
+    func setVocabularyTerms(_ terms: [String]) {
+        let lexicon = SupplementaryLexicon(entries: terms.map { (userInput: $0, documentText: $0) })
+        lexiconLock.lock()
+        vocabularyLexicon = lexicon
+        vocabularyTerms = terms
+        lexiconLock.unlock()
+    }
+
+    /// The lexicons' verdict on `word`, or nil when neither knows it. Contacts and
+    /// text replacements first, then the vocabulary.
     func lexiconDecision(for word: String) -> SupplementaryLexicon.Decision? {
         lexiconLock.lock()
         let lexicon = supplementaryLexicon
+        let vocabulary = vocabularyLexicon
         lexiconLock.unlock()
-        return lexicon.decision(for: word, isDictionaryWord: aospTrieEngine.wordExists(word.lowercased()))
+        let isDictionaryWord = { self.aospTrieEngine.wordExists(word.lowercased()) }
+        return lexicon.decision(for: word, isDictionaryWord: isDictionaryWord())
+            ?? vocabulary.decision(for: word, isDictionaryWord: isDictionaryWord())
     }
 
     /// Turns a lexicon verdict into a `spellCheck` result: nil keeps the word.
@@ -229,11 +250,18 @@ class TextPredictionEngine {
         ) ?? []
 
         let ranked = frequencyDict.sortedMostCommonFirst(completions)
-        return LearnedWordCompletions.merge(
+        // Unclipped, so the vocabulary merge below can cap after deduplicating.
+        let withLearned = LearnedWordCompletions.merge(
             typedPrefix: partialWord,
             learnedWords: UserDictionary.shared.learnedWordsByLastUsed,
-            systemCompletions: ranked
+            systemCompletions: ranked,
+            limit: Int.max
         )
+        lexiconLock.lock()
+        let terms = vocabularyTerms
+        lexiconLock.unlock()
+        // A term the user wrote down outranks one the keyboard learned (lot 1.10).
+        return VocabularyCompletions.merge(typedPrefix: partialWord, terms: terms, completions: withLearned)
     }
 
     /// Returns the best correction and alternatives for a misspelled word.

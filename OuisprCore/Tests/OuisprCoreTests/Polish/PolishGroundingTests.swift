@@ -7,6 +7,25 @@ import XCTest
 /// the test.
 final class PolishGroundingTests: XCTestCase {
 
+    // MARK: - Vocabulary terms (lot 1.10)
+
+    /// A name the user stored in the vocabulary is grounded even when the input
+    /// spelled it otherwise; every other ungrounded name is still caught.
+    func testAVocabularyTermIsGroundedAndOtherNamesAreNot() {
+        XCTAssertEqual(
+            PolishGrounding.ungroundedAnchors(
+                in: sophieOutput, input: sophieRaw, languageCode: "fr", groundedTerms: ["Sophie"]
+            ).map(\.text),
+            []
+        )
+        XCTAssertEqual(
+            PolishGrounding.ungroundedAnchors(
+                in: sophieOutput, input: sophieRaw, languageCode: "fr", groundedTerms: ["Ouispr"]
+            ).map(\.text),
+            ["Sophie"]
+        )
+    }
+
     // MARK: - The measured failure
 
     /// MEASURED, `round1-notes-show-5runs.txt`, N2 run 5, recorded as a **success**.

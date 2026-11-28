@@ -7,7 +7,7 @@
 
 ## Sub-features
 
-- `vocabulary.add`: « Ajouter un terme »: the correct spelling and the variant, if known (how Ouispr mishears it). A term saved alone lists as « En attente d’erreurs à corriger » and replaces nothing (#819).
+- `vocabulary.add`: « Ajouter un terme »: the correct spelling and the variant, if known (how Ouispr mishears it). A term saved alone lists as « Reconnu en dictée, protégé au clavier »: since lot 1.10 its close spellings are recognised in dictations and the keyboard never corrects it (`vocabulary.term-alone`, in [vocabulary.keyboard-add.md](vocabulary.keyboard-add.md)).
 - `vocabulary.edit`: Edit a term.
 - `vocabulary.delete`: Delete a term.
 - `vocabulary.reset`: « Réinitialiser le vocabulaire ».
@@ -15,6 +15,7 @@
 - `vocabulary.term-variants`: the sheet's first section, « Vos orthographes, écrites autrement » (#512 step 2): spans History wrote close to a spelling the user wrote themselves (`cloud code` for the term `Claude Code`), seen in at least two dictations, one row per spelling, at most 10 rows. Terms come first, including a term saved without a variant (#819); then words the keyboard learned, marked « Tapé au clavier, pas encore un terme ». Each row has « Accepter » and « Ignorer », no « Modifier ». « Accepter » opens « Avant l’ajout »: one sentence saying the change, then the term and the new variant in two editable fields (the term's existing variants listed above the new one), « Annuler » / « Ajouter ». « Ajouter » adds the variant to the term (a pending term stops being pending), or creates a new term from a learned word. « Ignorer » hides the row for good.
 - `vocabulary.apply`: Terms are applied to every transcription.
 - `vocabulary.toggle`: « Vocabulaire » on/off switch.
+- Adding from the keyboard's pill on a selected word is its own feature: [`vocabulary.keyboard-add`](vocabulary.keyboard-add.md).
 - `vocabulary.settings-entry`: Réglages → « Vocabulaire » (id `settings.vocabulary`), the free way in. Without Pro, « Analyser mes transcriptions » carries a « Pro » mark and opens the Pro window on « Votre vocabulaire ».
 
 ## How to get to it (user POV)

@@ -44,7 +44,7 @@ class KeyboardViewController: UIInputViewController {
     private var builtNumberRow: Bool?
 
     /// Delegate adapter that translates giellakbd-ios key events into Ouispr actions.
-    private var bridge: OuisprKeyboardBridge?
+    private(set) var bridge: OuisprKeyboardBridge?
 
     /// Explicit height constraint on inputView to prevent layout issues after app switch.
     /// WHY: Without this, iOS may not recalculate the keyboard height correctly when the
@@ -570,6 +570,7 @@ class KeyboardViewController: UIInputViewController {
 
         // Contact names and text replacements (#873), re-read on every appearance
         // so a contact or replacement added meanwhile is picked up.
+        // Since lot 1.10 this also re-reads the user's vocabulary terms.
         suggestionState.refreshSupplementaryLexicon(from: self)
 
         // Set default opening layer from user preference.
@@ -619,6 +620,10 @@ class KeyboardViewController: UIInputViewController {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        // Lot 1.10: set again here, once the keyboard is attached to the text field. Set
+        // only in `viewDidLoad` (1.9), Apple's mic stayed under the keyboard on Alex's
+        // iPhone; LocalFlow (PR 34, Oct 2026) measured the same and fixed it here.
+        hasDictationKey = true
 
         // #23. `viewWillAppear` harvests at 0 ms, and on the first appearance of a fresh
         // extension process the arbiter's client state does not exist until roughly
@@ -1274,7 +1279,8 @@ class KeyboardViewController: UIInputViewController {
         bridge?.updateCapitalization()
         // The focused field may have changed (e.g. tapping another field in the
         // same app) — re-read its input traits (#200).
-        bridge?.refreshHostPolicy()
+        // …and the vocabulary pill follows the selection (lot 1.10).
+        refreshHostPolicyAndVocabularySelection()
     }
 
     override func selectionDidChange(_ textInput: UITextInput?) {
@@ -1293,7 +1299,8 @@ class KeyboardViewController: UIInputViewController {
         // Some hosts move focus between fields without emitting textDidChange.
         // Re-read the field's input traits so the autocorrect/suggestions policy
         // matches the newly-focused field (#200).
-        bridge?.refreshHostPolicy()
+        // …and the vocabulary pill follows the selection (lot 1.10).
+        refreshHostPolicyAndVocabularySelection()
     }
 
     // MARK: - Window Gesture Delay

@@ -27,6 +27,10 @@ import SwiftUI
 /// skip `NSFileCoordinator`, exactly as the history does. A second writer arriving
 /// later has to revisit this paragraph, not just add a call.
 ///
+/// The keyboard's « Ajouter au vocabulaire » pill (lot 1.10) is not one: it drops a
+/// request in `VocabularyKeyboardInbox`, and this store applies it in
+/// `drainKeyboardInbox`, so every write to the file still happens here.
+///
 /// ### The entitlement gates growth, never removal
 ///
 /// `add` refuses without the Pro entitlement, on the model of
@@ -167,6 +171,39 @@ public final class VocabularyStore: ObservableObject {
     /// something else touched the container should not show a stale list.
     public func reload() {
         entries = Self.read(from: fileURL)
+    }
+
+    // MARK: - Keyboard requests (lot 1.10)
+
+    /// Apply what the keyboard's pill asked for: its adds through `add` (so the cap,
+    /// the duplicate rule and the switch hold), its undos by id. Called when the app
+    /// comes forward and when the vocabulary list appears. Idempotent.
+    @discardableResult
+    public func drainKeyboardInbox(
+        _ inbox: VocabularyKeyboardInbox? = VocabularyKeyboardInbox.appGroup
+    ) -> VocabularyKeyboardInbox.DrainResult {
+        guard let inbox else { return VocabularyKeyboardInbox.DrainResult() }
+        let result = inbox.drain(
+            add: { add($0) },
+            remove: { id, term in
+                // Only the keyboard's own entry for that term: an id the user has
+                // since edited into another spelling is theirs now.
+                guard let stored = entries.first(where: { $0.id == id }),
+                      stored.origin == .keyboard,
+                      stored.term.lowercased() == term.lowercased() else { return false }
+                return delete(id: id)
+            }
+        )
+        if result != VocabularyKeyboardInbox.DrainResult() {
+            PersistentLog.log(.diagnosticProbe(
+                component: "VocabularyStore",
+                instanceID: "keyboardInbox",
+                action: "drained",
+                details: "added=\(result.added) removed=\(result.removed) "
+                    + "refused=\(result.refused) cancelled=\(result.cancelled)"
+            ))
+        }
+        return result
     }
 
     // MARK: - Disk

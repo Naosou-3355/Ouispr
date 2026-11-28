@@ -47,6 +47,9 @@ public enum VocabularyAvailability {
 /// `whisperflow`, in nobody's list, was corrected by the model's own priors — and a
 /// competitor asking for phonetic repair in a tagged block scored 0/5 on the same
 /// device. The term list is gone; a replacement is what an entry does.
+///
+/// Since lot 1.10 the replacement has a second, guarded step for every term —
+/// variants or not — that recognises its close spellings: `VocabularyFuzzyMatcher`.
 public enum CustomVocabulary {
 
     /// Rewrite the engine's variants into the user's spellings.
@@ -66,8 +69,8 @@ public enum CustomVocabulary {
     /// unconditional and why it can never carry a term.
     public static func corrected(_ text: String) -> String {
         let isEntitled = VocabularyAvailability.isEntitled
-        let entries = isEntitled ? VocabularyStore.loadEntries().filter(\.isEnabled) : []
-        let outcome = VocabularyReplacer.outcome(text, entries: entries)
+        let entries = isEntitled ? currentEntries().filter(\.isEnabled) : []
+        let outcome = self.outcome(text, entries: entries, isKnownWord: isKnownWord)
         PersistentLog.log(.vocabularyApplied(
             enabled: isEntitled,
             entries: entries.count,
@@ -85,7 +88,48 @@ public enum CustomVocabulary {
     /// What the tests and the replay harness call: a suite that wrote to the App
     /// Group's debug log on every assertion would put noise into the artefact the
     /// log exists to keep readable.
-    public static func corrected(_ text: String, entries: [VocabularyEntry]) -> String {
-        VocabularyReplacer.apply(text, entries: entries)
+    public static func corrected(_ text: String,
+                                 entries: [VocabularyEntry],
+                                 isKnownWord: ((String) -> Bool)? = nil) -> String {
+        outcome(text, entries: entries, isKnownWord: isKnownWord).text
+    }
+
+    /// The whole pass: the exact replacements, then — when a dictionary is supplied —
+    /// the fuzzy recognition of each term's close spellings (lot 1.10).
+    ///
+    /// Without `isKnownWord` the fuzzy step does not run, because its first guard is
+    /// "never rewrite a dictionary word" and nothing could answer that.
+    public static func outcome(_ text: String,
+                               entries: [VocabularyEntry],
+                               isKnownWord: ((String) -> Bool)?) -> VocabularyReplacer.Outcome {
+        let exact = VocabularyReplacer.outcome(text, entries: entries)
+        guard let isKnownWord else { return exact }
+        let fuzzy = VocabularyFuzzyMatcher.outcome(exact.text, entries: entries, isKnownWord: isKnownWord)
+        return VocabularyReplacer.Outcome(text: fuzzy.text, replacements: exact.replacements + fuzzy.replacements)
+    }
+
+    /// Whether a word is ordinary text in the user's languages, for the fuzzy step.
+    ///
+    /// Installed once by OuisprApp at launch (`UITextChecker` plus the keyboard's
+    /// learned words), because that is where a dictionary lives and where every
+    /// dictation is transcribed. Nil in every other process, and then the fuzzy step
+    /// is skipped — the conservative failure.
+    public static var isKnownWord: ((String) -> Bool)?
+
+    /// The stored vocabulary with the keyboard's pending requests applied — what the
+    /// next dictation must honour even before OuisprApp has drained them
+    /// (`VocabularyKeyboardInbox`). Read from disk on each call; both files are small.
+    public static func currentEntries() -> [VocabularyEntry] {
+        let stored = VocabularyStore.loadEntries()
+        guard let inbox = VocabularyKeyboardInbox.appGroup else { return stored }
+        return inbox.effectiveEntries(stored: stored)
+    }
+
+    /// The enabled terms, for the polish grounding check: a term the user stored is
+    /// grounded in the output even when the transcript spelled it otherwise. Empty for
+    /// a user who is not entitled.
+    public static func groundedTerms() -> [String] {
+        guard VocabularyAvailability.isEntitled else { return [] }
+        return currentEntries().filter(\.isEnabled).map(\.term)
     }
 }

@@ -394,6 +394,7 @@ private struct SceneToolbar: View {
             errorMessage: nil,
             recoveredTranscriptionPending: false,
             offersDictationUndo: offersUndo,
+            vocabularyPill: nil,
             hasSuggestions: false,
             dictationUnavailable: false,
             polishUnavailable: false,

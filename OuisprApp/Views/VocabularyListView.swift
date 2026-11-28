@@ -17,8 +17,9 @@ import OuisprCore
 /// the replacement pass only acts on variants. It made the field required. #819 made it
 /// optional again, because a user often does not know yet how Ouispr will misspell a
 /// word and had no way to save it at all. What stays from #536 is the honesty: the
-/// sheet says a term alone changes nothing yet, and the row says the term is waiting
-/// for a misspelling (`VocabularyEntry.hasEffect`) instead of claiming to replace one.
+/// row says what a term alone does — since lot 1.10 its close spellings are
+/// recognised and the keyboard protects it (`VocabularyEntry.hasEffect`) — instead of
+/// claiming to replace a variant it does not have.
 struct VocabularyListView: View {
 
     @StateObject private var store = VocabularyStore.shared
@@ -165,6 +166,9 @@ struct VocabularyListView: View {
         }
         .navigationTitle("Vocabulary")
         .navigationBarTitleDisplayMode(.inline)
+        // Terms added from the keyboard's pill since the app last came forward
+        // (lot 1.10): the list shows them, and an undo there takes one back.
+        .onAppear { store.drainKeyboardInbox() }
         .toolbar {
             if !store.isEmpty {
                 EditButton()
@@ -212,15 +216,20 @@ struct VocabularyListView: View {
                     // front of it twice. One word carries the direction, and the
                     // second line was already there so the row does not grow.
                     //
-                    // The other branch is a term saved on its own, to watch (#819).
-                    // It replaces nothing, and the row says so without a warning
-                    // tint: nothing is wrong, the misspelling is simply not known yet.
-                    if entry.hasEffect {
+                    // The other branches are a term saved on its own (#819, the
+                    // keyboard's pill). Since lot 1.10 it is recognised in dictations
+                    // through its close spellings and never corrected by the keyboard;
+                    // a term too short for the fuzzy pass (`AI`) is only protected.
+                    if entry.hasVariants {
                         Text("Replaces: \(entry.variantsLine)")
                             .font(.ouisprCaption)
                             .foregroundColor(.secondary)
+                    } else if entry.hasEffect {
+                        Text("Recognized in dictations, protected in the keyboard")
+                            .font(.ouisprCaption)
+                            .foregroundColor(.secondary)
                     } else {
-                        Text("Waiting for misspellings")
+                        Text("Protected in the keyboard")
                             .font(.ouisprCaption)
                             .foregroundColor(.secondary)
                     }
@@ -357,7 +366,7 @@ struct VocabularyEditorView: View {
     /// filling. It drives the explanation under that field, so it stays false on an
     /// untouched new-term sheet, where the general explanation reads better.
     private var variantsMissing: Bool {
-        candidate?.hasEffect == false
+        candidate?.hasVariants == false
     }
 
     private var canSave: Bool {
@@ -365,7 +374,7 @@ struct VocabularyEditorView: View {
         // A term on its own is saved, to watch (#819). A merge still needs a
         // variant: it adds to a stored term, and without one Save would store
         // nothing and close as if it had.
-        if mergeTarget != nil { return candidate.hasEffect }
+        if mergeTarget != nil { return candidate.hasVariants }
         return !duplicatesAnotherTerm
     }
 
@@ -413,13 +422,13 @@ struct VocabularyEditorView: View {
                 Text("What Ouispr writes instead")
             } footer: {
                 // Three states, in the order they can occur. The middle one does not
-                // block Save (#819): it says, without a warning tint, that a term
-                // saved on its own changes nothing yet (#536).
+                // block Save (#819): it says, without a warning tint, what a term
+                // saved on its own still does (lot 1.10).
                 if saveFailed {
                     Text("Could not save. Your device may be out of storage.")
                         .foregroundColor(.red)
                 } else if variantsMissing {
-                    Text("Optional. Without a misspelling, this term changes nothing yet. Add one when you spot it.")
+                    Text("Optional. Without a misspelling, Ouispr already recognizes close spellings of this term and the keyboard never corrects it. Add one when you spot it.")
                         .foregroundColor(.secondary)
                 } else {
                     Text("Separated by commas. Ouispr replaces each of them with your spelling.")

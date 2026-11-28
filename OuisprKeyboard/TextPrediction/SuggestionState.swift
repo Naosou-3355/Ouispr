@@ -338,7 +338,13 @@ class SuggestionState: ObservableObject {
     /// Reads the contacts + text replacements lexicon (#873) and hands it to the
     /// engine. `requestSupplementaryLexicon` needs neither Contacts permission nor
     /// Full Access.
+    ///
+    /// Also re-reads the user's vocabulary terms (lot 1.10), the other list of words
+    /// the user owns: never autocorrected, offered as completions, and what the
+    /// « Ajouter au vocabulaire » pill checks against.
     func refreshSupplementaryLexicon(from controller: UIInputViewController) {
+        // Called from `viewWillAppear`, on the main thread.
+        MainActor.assumeIsolated { KeyboardVocabularyState.shared.refreshVocabulary() }
         controller.requestSupplementaryLexicon { [engine] lexicon in
             let entries = lexicon.entries.map { (userInput: $0.userInput, documentText: $0.documentText) }
             let supplementary = SupplementaryLexicon(entries: entries)

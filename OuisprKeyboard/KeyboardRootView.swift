@@ -46,6 +46,7 @@ struct KeyboardRootView: View {
     /// Shared voice note transcripts waiting for this keyboard: the ☰ ring, the hint
     /// and the reader (#637, #639). A third observed object, for `smartModes`' reason.
     @ObservedObject private var voiceNotes = KeyboardVoiceNoteState.shared
+    @ObservedObject private var vocabulary = KeyboardVocabularyState.shared
     @State private var instanceID = String(UUID().uuidString.prefix(8))
     /// Observable state for the suggestion bar, owned by KeyboardViewController.
     /// WHY @ObservedObject (not @StateObject): The controller creates and owns SuggestionState,
@@ -211,6 +212,11 @@ struct KeyboardRootView: View {
             // presentation ignores these — its bar has no centre slot.
             showsDictationUndo: state.dictationUndoAvailable,
             onDictationUndoTap: { state.performDictationUndo() },
+            // The pill follows the host's selection (lot 1.10). Only in `.keys`: the
+            // other presentations hide the grid, and the selection is not their subject.
+            vocabularyPill: presentedMode == .keys ? vocabulary.pill : nil,
+            onVocabularyAddTap: { vocabulary.addTapped() },
+            onVocabularyAddedTap: { vocabulary.addedTapped() },
             isPanelOpen: presentedMode == .panel,
             onPanelToggle: { togglePanel() },
             onSettingsTap: { leavePanel { state.openOuisprApp(intent: .settings) } },

@@ -205,13 +205,20 @@ public enum PolishGrounding {
     ///
     /// - Parameter languageCode: the `NLLanguage` raw value the output is expected
     ///   to read as, when it is known. It is a hint to the tagger, not a filter.
+    /// - Parameter groundedTerms: the user's enabled vocabulary terms (lot 1.10). A
+    ///   name that is one of them is grounded whatever the input says: the user wrote
+    ///   that spelling down themselves, and the model correcting `ouisper` into
+    ///   `Ouispr` is the vocabulary working, not a fabrication.
     public static func ungroundedAnchors(in output: String,
                                          input: String,
-                                         languageCode: String? = nil) -> [PolishAnchor] {
+                                         languageCode: String? = nil,
+                                         groundedTerms: [String] = []) -> [PolishAnchor] {
         let inputWords = normalisedWordList(in: input)
         guard !inputWords.isEmpty else { return [] }
+        let termWords = groundedTerms.map(normalisedWordList(in:)).filter { !$0.isEmpty }
         return anchors(in: output, languageCode: languageCode).filter { anchor in
-            !isGrounded(anchor.text, in: inputWords)
+            guard !isGrounded(anchor.text, in: inputWords) else { return false }
+            return !termWords.contains { isGrounded(anchor.text, in: $0) }
         }
     }
 

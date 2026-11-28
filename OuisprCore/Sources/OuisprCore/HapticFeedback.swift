@@ -164,6 +164,17 @@ public enum HapticFeedback {
         #endif
     }
 
+    /// Light impact when the keyboard's pill adds a selected word to the vocabulary
+    /// (lot 1.10). Light, like a voice note arriving: something was stored, and the
+    /// « Ajouté ✓ » on screen says the rest.
+    public static func vocabularyTermAdded() {
+        #if canImport(UIKit) && !os(macOS)
+        guard isEnabled() else { return }
+        lightGenerator.impactOccurred()
+        lightGenerator.prepare()
+        #endif
+    }
+
     /// Error notification feedback when an action is refused (e.g. mic tap during a model load).
     public static func actionRefused() {
         #if canImport(UIKit) && !os(macOS)
