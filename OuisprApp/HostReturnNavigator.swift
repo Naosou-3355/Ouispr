@@ -54,6 +54,14 @@ enum HostReturnNavigator {
             PersistentLog.log(.hostReturn(hostId: loggedHostId, outcome: "skipped-background"))
             return
         }
+        // The breaker (lot 1.9): a third return inside ten seconds is a loop, whatever
+        // the host. The recording goes on; the user swipes back once, by hand.
+        guard recordTripIfAllowed() else {
+            PersistentLog.log(.hostReturn(hostId: loggedHostId, outcome: "breaker-open"))
+            HostReturnProgress.shared.giveUp()
+            return
+        }
+        observeResignActive()
         let chain = Chain(generation: generation, hostId: loggedHostId)
         chain.attempt(HostReturnPlan.steps(hostId: hostId)[...])
     }
@@ -74,6 +82,8 @@ enum HostReturnNavigator {
             guard isCurrent, let step = steps.first else { return }
             let rest = steps.dropFirst()
             let name = HostReturnPlan.logName(step)
+            // Read before the step is sent: a resign after this point is the step's doing.
+            let resignsAtSend = HostReturnNavigator.resignCount
 
             switch step {
             case .manual:
@@ -87,7 +97,7 @@ enum HostReturnNavigator {
                     attempt(rest)
                     return
                 }
-                confirm(name, rest: rest, waits: 0)
+                confirm(name, rest: rest, waits: 0, resignsAtSend: resignsAtSend)
             case .urlScheme(let url):
                 UIApplication.shared.open(url, options: [:]) { opened in
                     guard opened else {
@@ -95,15 +105,16 @@ enum HostReturnNavigator {
                         attempt(rest)
                         return
                     }
-                    confirm(name, rest: rest, waits: 0)
+                    confirm(name, rest: rest, waits: 0, resignsAtSend: resignsAtSend)
                 }
             }
         }
 
         func trySystemBack(rest: ArraySlice<HostReturnStep>, polls: Int) {
             guard isCurrent else { return }
+            let resignsAtSend = HostReturnNavigator.resignCount
             guard let missing = HostReturnNavigator.sendSystemBack() else {
-                confirm("systemBack polls=\(polls)", rest: rest, waits: 0)
+                confirm("systemBack polls=\(polls)", rest: rest, waits: 0, resignsAtSend: resignsAtSend)
                 return
             }
             guard missing == "noLink", polls < HostReturnNavigator.linkPolls else {
@@ -118,20 +129,69 @@ enum HostReturnNavigator {
 
         /// A step was sent: it worked once Ouispr is in the background. `.inactive` is not
         /// an answer yet (an alert or the system's switch), so the check waits for it.
-        func confirm(_ name: String, rest: ArraySlice<HostReturnStep>, waits: Int) {
+        ///
+        /// Lot 1.9: one trip per dictation (`HostReturnGuard.afterStep`). If the step took
+        /// Ouispr out of `.active` at all and Ouispr is in front again, the host sent the
+        /// user back (Notes behind Face ID): the return stops on the gesture instead of
+        /// trying the next way, which was the ping-pong.
+        func confirm(_ name: String, rest: ArraySlice<HostReturnStep>, waits: Int, resignsAtSend: Int) {
             DispatchQueue.main.asyncAfter(deadline: .now() + HostReturnNavigator.settleDelay) {
                 guard isCurrent else { return }
+                let observation: HostReturnGuard.StepObservation
                 switch UIApplication.shared.applicationState {
-                case .background:
+                case .background: observation = .background
+                case .inactive: observation = .inactive
+                default: observation = .active
+                }
+                let leftActive = HostReturnNavigator.resignCount > resignsAtSend
+                switch HostReturnGuard.afterStep(observation, leftActive: leftActive, waits: waits,
+                                                 maxWaits: HostReturnNavigator.inactiveWaits) {
+                case .returned:
                     log("returned via=\(name)")
-                case .inactive where waits < HostReturnNavigator.inactiveWaits:
-                    confirm(name, rest: rest, waits: waits + 1)
-                default:
+                case .wait:
+                    confirm(name, rest: rest, waits: waits + 1, resignsAtSend: resignsAtSend)
+                case .stop:
+                    log("\(name)-bounced state=\(observation)")
+                    HostReturnProgress.shared.giveUp()
+                case .tryNext:
                     log("\(name)-stayed")
                     attempt(rest)
                 }
             }
         }
+    }
+
+    // MARK: - Loop guards (lot 1.9)
+
+    /// How many times Ouispr resigned active since launch: a step compares it before and
+    /// after, to know whether it took Ouispr out of the foreground at all.
+    private(set) static var resignCount = 0
+    private static var resignObserver: NSObjectProtocol?
+
+    private static func observeResignActive() {
+        guard resignObserver == nil else { return }
+        resignObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.willResignActiveNotification, object: nil, queue: .main
+        ) { _ in
+            MainActor.assumeIsolated { HostReturnNavigator.resignCount += 1 }
+        }
+    }
+
+    /// Where the breaker keeps when the recent returns started. The app's own defaults,
+    /// not the App Group: only OuisprApp returns, and a relaunch inside the window still
+    /// has to count the trips before it.
+    private static let tripStartsKey = "hostReturn.tripStarts"
+
+    /// Records this return's start and says yes, or says no when `HostReturnGuard` sees a
+    /// loop. A refused return is recorded too: while whatever loops keeps asking, the
+    /// breaker stays open, and it closes only ten seconds after the last request. Recording
+    /// only real trips would let a loop through again two trips at a time.
+    private static func recordTripIfAllowed() -> Bool {
+        let defaults = UserDefaults.standard
+        let now = Date().timeIntervalSince1970
+        let recent = HostReturnGuard.recentStarts(defaults.array(forKey: tripStartsKey) as? [Double] ?? [], at: now)
+        defaults.set(recent + [now], forKey: tripStartsKey)
+        return HostReturnGuard.allowsTrip(at: now, after: recent)
     }
 
     /// iOS may attach the « ◀ App » link a moment after Ouispr became active, so a missing

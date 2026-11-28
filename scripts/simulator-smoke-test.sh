@@ -471,8 +471,23 @@ step "6 full access"
 
 xcrun simctl launch "$UDID" com.apple.Preferences >/dev/null || fail "could not open Settings"
 wait_for id com.apple.settings.general 20 >/dev/null || fail "Settings did not show its root screen"
-tap_until id com.apple.settings.general id Keyboard
-tap_until id Keyboard id KEYBOARDS
+# iOS 27's Settings names the General > Keyboard row `com.apple.settings.general.keyboard`;
+# iOS 26's named it `Keyboard` (measured 2026-11-28, iOS 27.2 runtime). Whichever this
+# runtime shows is the one tapped.
+KEYBOARD_ROW=Keyboard
+for attempt in 1 2 3; do
+  sleep 1
+  tap id com.apple.settings.general
+  for _ in $(seq 1 10); do
+    if is_present id com.apple.settings.general.keyboard; then KEYBOARD_ROW=com.apple.settings.general.keyboard; break 2; fi
+    if is_present id Keyboard; then break 2; fi
+    sleep 1
+  done
+  say "  tap on id 'com.apple.settings.general' did not reach the Keyboard row (attempt $attempt)"
+  if is_present id BackButton; then tap id BackButton; fi
+done
+is_present id "$KEYBOARD_ROW" || fail "tapping id 'com.apple.settings.general' never reached the Keyboard row"
+tap_until id "$KEYBOARD_ROW" id KEYBOARDS
 tap_until id KEYBOARDS id "$KEYBOARD_ID"
 tap_until id "$KEYBOARD_ID" id "Autoriser l’accès complet"
 
