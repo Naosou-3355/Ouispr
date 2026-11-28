@@ -831,6 +831,39 @@
         }
       }
     },
+    "Dictation in the keyboard failed. Try again." : {
+      "comment" : "Keyboard line when a dictation recorded inside the keyboard (Ouispr app closed) could not be transcribed.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La dictée dans le clavier a échoué. Réessayez."
+          }
+        }
+      }
+    },
+    "Microphone access is off for Ouispr. Turn it on in Settings to dictate." : {
+      "comment" : "Keyboard line when the microphone permission of the Ouispr app is refused.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le micro est désactivé pour Ouispr. Activez-le dans Réglages pour dicter."
+          }
+        }
+      }
+    },
+    "The Ouispr app was closed, so Apple's on-device engine transcribed this dictation." : {
+      "comment" : "One-time keyboard line after the first dictation transcribed inside the keyboard.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L'app Ouispr était fermée : le moteur d'Apple, sur l'iPhone, a transcrit cette dictée."
+          }
+        }
+      }
+    },
     "Add to vocabulary" : {
       "comment" : "Keyboard toolbar pill shown while a word is selected in the host app (lot 1.10): one tap adds the selected word to Ouispr's vocabulary. Followed by a + glyph.",
       "localizations" : {

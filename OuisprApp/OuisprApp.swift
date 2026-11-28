@@ -468,6 +468,8 @@ struct OuisprApp: App {
                         // #620's cold path: a voice note shared while the app was not
                         // running starts now, with the list on screen.
                         VoiceNoteProcessor.shared.appBecameActive()
+                        // Ouispr Beta: Apple's speech model, for dictations in the keyboard.
+                        InKeyboardSpeechAssets.prepareIfBeta()
                     case .inactive:
                         PersistentLog.log(.appWillResignActive)
                     case .background:

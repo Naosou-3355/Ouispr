@@ -627,6 +627,10 @@ class KeyboardViewController: UIInputViewController {
         // iPhone; LocalFlow (PR 34, Oct 2026) measured the same and fixed it here.
         hasDictationKey = true
 
+        // Ouispr Beta: load the hidden capture page now, so a cold tap can dictate in
+        // the keyboard without waiting for it. A no-op in the everyday app.
+        InKeyboardDictation.shared.prewarm(in: view)
+
         // #23. `viewWillAppear` harvests at 0 ms, and on the first appearance of a fresh
         // extension process the arbiter's client state does not exist until roughly
         // 200 ms after activation. This second reading, after layout has settled, costs
