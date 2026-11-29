@@ -216,8 +216,8 @@ struct VoiceNoteReaderView: View {
 
     /// `✕`: closes the reader, the notes stay waiting (#637 decision 4).
     ///
-    /// The ☰'s exact object (#639) — `ToolbarView.panelToggleButton`'s 56 × 36 glass
-    /// capsule and 17 pt glyph — so the morph happens in place, the way the panel's
+    /// The ☰'s exact object (#639) — `ToolbarView.panelToggleButton`'s bare ink ✕ in
+    /// the 56 × 44 slot (lot 1.13; the reader's own since lot 1.14) — so the morph happens in place, the way the panel's
     /// does.
     private var closeButton: some View {
         barButton(systemName: "xmark",
@@ -228,31 +228,31 @@ struct VoiceNoteReaderView: View {
         }
     }
 
-    /// `Delete`, in the mic pill's place (#639): the same 56 × 36 glass capsule as the
-    /// `✕`, the glyph in red because it removes something. From the keyboard only —
-    /// the note stays in Ouispr — so no confirmation.
+    /// `Delete`, in the mic's place (#639): bare ink like the `✕` (lot 1.14). Ink, not
+    /// red: it only takes the note off the keyboard — it stays in Ouispr — so it is no
+    /// destructive act that needs the alarm colour, and no confirmation either.
     private func deleteButton(_ id: UUID) -> some View {
-        barButton(systemName: "trash", tint: .red,
+        barButton(systemName: "trash",
                   label: Text("Delete voice note", comment: "Accessibility label of the keyboard voice note reader's button that removes the note from the keyboard; it stays in the app (#639)."),
                   identifier: "voiceNoteReaderDelete") {
             onDelete(id)
         }
     }
 
-    /// A header control: 36 pt to the eye, 44 pt to a finger, `ToolbarView.barIcon`'s split.
-    private func barButton(systemName: String, tint: Color = .ouisprPillIconSecondary,
+    /// A header control: a bare ink glyph in a 56 × 44 slot, the keyboard bar's ✕ (lot
+    /// 1.14). The near-invisible fill makes the whole slot take a touch.
+    private func barButton(systemName: String,
                            label: Text, identifier: String,
                            action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: systemName)
-                .font(.system(size: 17, weight: .medium))
-                .foregroundColor(tint)
-                .frame(width: Self.barControlWidth, height: 36)
-                .ouisprGlass(in: Capsule())
+                .font(.system(size: 19, weight: .bold))
+                .foregroundStyle(Color.ouisprInk)
                 .frame(width: Self.barControlWidth, height: 44)
+                .background(Color.black.opacity(Self.touchableClear))
                 .contentShape(Rectangle())
         }
-        .buttonStyle(GlassPressStyle())
+        .buttonStyle(GlassPressStyle(pressedScale: 0.88, pressedOpacity: 0.7))
         .accessibilityLabel(label)
         .accessibilityIdentifier(identifier)
     }
@@ -356,14 +356,15 @@ struct VoiceNoteReaderView: View {
                 Button {
                     onOpenInOuispr(page.id)
                 } label: {
+                    // Bare ink like the bar's ✕ (lot 1.14); the fill keeps all 44 pt tappable.
                     Image(systemName: "arrow.up.forward.app")
-                        .font(.system(size: 17, weight: .medium))
-                        .foregroundColor(.ouisprPillIconSecondary)
+                        .font(.system(size: 19, weight: .semibold))
+                        .foregroundStyle(Color.ouisprInk)
                         .frame(width: 44, height: 44)
-                        .ouisprGlass(in: Circle())
-                        .contentShape(Circle())
+                        .background(Color.black.opacity(Self.touchableClear))
+                        .contentShape(Rectangle())
                 }
-                .buttonStyle(GlassPressStyle())
+                .buttonStyle(GlassPressStyle(pressedScale: 0.88, pressedOpacity: 0.7))
                 .accessibilityLabel(Text("Open in Ouispr", comment: "Accessibility label of the keyboard voice note reader's button that opens the note in the app (#637)."))
                 .accessibilityIdentifier("voiceNoteReaderOpen")
 

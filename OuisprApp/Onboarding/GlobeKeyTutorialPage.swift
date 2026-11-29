@@ -614,21 +614,19 @@ private struct KeyboardSwitchAnimation: View {
         .padding(.top, 8)
     }
 
-    /// The Ouispr keyboard's toolbar: the ☰ capsule on the left, the blue mic pill on the
-    /// right.
+    /// The Ouispr keyboard's toolbar as it is since lot 1.13: the ☰'s three horizontal ink
+    /// bars on the left, the mic's three vertical ink bars on the right, no pills.
     private var ouisprToolbar: some View {
         HStack {
-            Image(systemName: "line.3.horizontal")
-                .font(.system(size: 16, weight: .medium))
-                .foregroundStyle(.secondary)
+            InkMenuBars()
+                .fill(Color.ouisprInk)
+                .frame(width: 24, height: 24)
                 .frame(width: 56, height: 32)
-                .background(Capsule().fill(Self.keyFill))
             Spacer()
-            Image(systemName: "mic.fill")
-                .font(.system(size: 16))
-                .foregroundStyle(.white)
-                .frame(width: 64, height: 32)
-                .background(Capsule().fill(Color.ouisprAccent))
+            InkMicBars()
+                .fill(Color.ouisprInk)
+                .frame(width: 24, height: 24)
+                .frame(width: 56, height: 32)
         }
         .padding(.horizontal, 12)
         .padding(.top, 6)

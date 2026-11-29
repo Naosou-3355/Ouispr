@@ -408,26 +408,18 @@ private struct SceneToolbar: View {
                 hamburger
             }
             centre(slot)
-            // The keyboard's own mic pill, badge included.
-            AnimatedMicButton(
-                status: .idle,
-                isPill: true,
-                badge: armed?.badge,
-                animatesIdleGlow: false,
-                onTap: {}
-            )
+            // The keyboard's own mic: the logo's bars in ink, badge included (lot 1.4).
+            InkBarsMicButton(status: .idle, badge: armed?.badge, onTap: {})
         }
         .padding(.horizontal, Metrics.toolbarSidePadding)
         .padding(.top, Metrics.toolbarTopPadding)
     }
 
-    /// `ToolbarView.hamburgerButton`'s look.
+    /// `ToolbarView.menuGlyph`'s look: three horizontal ink bars, no pill (lot 1.13).
     private var hamburger: some View {
-        Image(systemName: "line.3.horizontal")
-            .font(.system(size: 17, weight: .medium))
-            .foregroundColor(.ouisprPillIconSecondary)
-            .frame(width: Metrics.pillWidth, height: Metrics.pillHeight)
-            .ouisprGlass(in: Capsule())
+        InkMenuBars()
+            .fill(Color.ouisprInk)
+            .frame(width: 26, height: 26)
             .frame(width: max(Metrics.pillWidth, 44), height: 44)
     }
 
@@ -664,9 +656,9 @@ private struct SceneRecordingOverlay: View {
     private var topBar: some View {
         if case .recording = phase {
             HStack {
-                pill("xmark", color: .ouisprPillIconSecondary)
+                glyph(.cross)
                 Spacer()
-                pill("checkmark", color: .ouisprSuccess)
+                glyph(.check)
             }
             .padding(.leading, 12)
             .padding(.trailing, 17)
@@ -709,13 +701,13 @@ private struct SceneRecordingOverlay: View {
             .padding(.bottom, 8)
     }
 
-    /// `RecordingOverlay.PillButton`'s look.
-    private func pill(_ icon: String, color: Color) -> some View {
-        Image(systemName: icon)
-            .font(.system(size: 18, weight: .semibold))
-            .foregroundColor(color)
+    /// `RecordingOverlay.glyph`'s look: one bare ink glyph in the mic's 26 pt box,
+    /// centred in its 56 pt slot (lot 1.4).
+    private func glyph(_ glyph: InkMicGlyph) -> some View {
+        InkStrokesShape(glyph.strokes)
+            .fill(Color.ouisprInk)
+            .frame(width: 26, height: 26)
             .frame(width: 56, height: 36)
-            .ouisprGlass(in: Capsule())
     }
 }
 

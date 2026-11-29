@@ -712,9 +712,9 @@ private struct VoiceNotesReader: View {
     /// `VoiceNoteReaderView.header`: 52 pt, 12 pt sides, 4 pt top.
     private var header: some View {
         HStack(spacing: 0) {
-            barButton("xmark", tint: .ouisprPillIconSecondary)
+            barButton("xmark")
             Spacer(minLength: 0)
-            barButton("trash", tint: .red)
+            barButton("trash")
         }
         .overlay {
             HStack(spacing: 6) {
@@ -734,13 +734,11 @@ private struct VoiceNotesReader: View {
         .frame(height: 52)
     }
 
-    /// `VoiceNoteReaderView.barButton`'s look: a 56 × 36 glass capsule.
-    private func barButton(_ systemName: String, tint: Color) -> some View {
+    /// `VoiceNoteReaderView.barButton`'s look: a bare ink glyph in a 56 × 44 slot.
+    private func barButton(_ systemName: String) -> some View {
         Image(systemName: systemName)
-            .font(.system(size: 17, weight: .medium))
-            .foregroundColor(tint)
-            .frame(width: 56, height: 36)
-            .ouisprGlass(in: Capsule())
+            .font(.system(size: 19, weight: .bold))
+            .foregroundStyle(Color.ouisprInk)
             .frame(width: 56, height: 44)
     }
 
@@ -762,10 +760,9 @@ private struct VoiceNotesReader: View {
     private var actionRow: some View {
         HStack(spacing: 10) {
             Image(systemName: "arrow.up.forward.app")
-                .font(.system(size: 17, weight: .medium))
-                .foregroundColor(.ouisprPillIconSecondary)
+                .font(.system(size: 19, weight: .semibold))
+                .foregroundStyle(Color.ouisprInk)
                 .frame(width: 44, height: 44)
-                .ouisprGlass(in: Circle())
 
             Text(verbatim: KeyboardStrings.text("Insert"))
                 .font(.system(size: 16, weight: .semibold))

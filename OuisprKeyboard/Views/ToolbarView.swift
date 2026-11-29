@@ -223,6 +223,7 @@ struct ToolbarView: View {
     /// Drives the discovery hint's float: 0 at rest, 3 at the far end of the breath.
     /// One value for the offset and the opacity, so the two cannot drift apart.
     @State private var hintDrift: CGFloat = 0
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         // WHY ZStack: ensures the banner text is centered horizontally across the
@@ -675,6 +676,13 @@ struct ToolbarView: View {
         )
     }
 
+    /// The ink at 80 % for the current scheme, as a fixed colour (see `driftingHint`).
+    private var hintInk: Color {
+        let style: UIUserInterfaceStyle = colorScheme == .dark ? .dark : .light
+        let ink = UIColor(Color.ouisprInk).resolvedColor(with: UITraitCollection(userInterfaceStyle: style))
+        return Color(uiColor: ink).opacity(0.8)
+    }
+
     /// Which way a hint's arrow points: at the control the sentence names.
     private enum HintDirection { case left, right }
 
@@ -696,10 +704,14 @@ struct ToolbarView: View {
             if direction == .right { arrow }
         }
         .font(.caption2.weight(.medium))
-        // The primary ink at 80 %, steady: `.secondary` breathing down to 62 % fell to
-        // about 2:1 on the keyboard's grey (audit of 26 Nov 2026, n°12). This is about
-        // 9:1 in light and dark; only the drift says it is a hint now.
-        .foregroundStyle(Color.primary.opacity(0.8))
+        // The ink at 80 %, steady: `.secondary` breathing down to 62 % fell to about 2:1
+        // on the keyboard's grey (audit of 26 Nov 2026, n°12). About 9:1 in light and dark;
+        // only the drift says it is a hint now. Resolved against the scheme here (lot
+        // 1.14): a dynamic colour on this endlessly drifting text was not re-resolved when
+        // the appearance changed with the keyboard up (simulator: dark text on the dark
+        // keyboard until the bar was rebuilt). Reading `colorScheme` makes the change a
+        // new value SwiftUI has to draw.
+        .foregroundStyle(hintInk)
         .offset(x: sign * hintDrift)
         .padding(.leading, 6)
         .frame(maxWidth: .infinity)
@@ -896,8 +908,8 @@ struct ToolbarView: View {
             .background(
                 Capsule().fill(Color.ouisprAccent.opacity(0.12))
             )
-            // Same split as `barIcon`: the capsule is what the eye sees, the 44 pt
-            // frame is what a finger hits.
+            // The capsule is what the eye sees, the 44 pt frame is what a finger hits
+            // (#241: targets under 44 pt cost seconds per attempt on device).
             .frame(height: 44)
             .contentShape(Rectangle())
         }
@@ -935,8 +947,8 @@ struct ToolbarView: View {
             .padding(.horizontal, 14)
             .frame(height: iconDiameter)
             .ouisprGlass(in: AnyShape(Capsule()))
-            // Same split as `barIcon`: the capsule is what the eye sees, the 44 pt
-            // frame is what a finger hits.
+            // The capsule is what the eye sees, the 44 pt frame is what a finger hits
+            // (#241: targets under 44 pt cost seconds per attempt on device).
             .frame(height: 44)
             .contentShape(Rectangle())
         }
@@ -1040,7 +1052,7 @@ struct ToolbarView: View {
         } label: {
             barIcon(systemName: "gearshape", size: 19)
         }
-        .buttonStyle(GlassPressStyle())
+        .buttonStyle(GlassPressStyle(pressedScale: 0.88, pressedOpacity: 0.7))
         .accessibilityLabel(Text("Open Ouispr"))
     }
 
@@ -1050,31 +1062,26 @@ struct ToolbarView: View {
     /// visual echo of them, not a shared constant to be refactored away.
     private static let micPillWidth: CGFloat = 56
 
-    /// Diameter of the round icon buttons, and the height of every bar control.
+    /// Height of the bar's capsule controls (Undo, the vocabulary pill).
     private var iconDiameter: CGFloat { 36 }
 
-    /// The panel's gear: a 36 pt glass circle inside a 44 pt touch target.
+    /// The panel's gear: a bare ink glyph in a 44 pt touch target (lot 1.14).
     ///
-    /// WHY the two frames differ (#241 device feedback): the visible control and
-    /// the tappable region are not the same thing. The glyph sat in a bare 32 pt
-    /// frame, under the 44 pt minimum, and closing the panel measured 10 to 22
-    /// seconds per attempt on device — taps aimed at the close control landed on
-    /// the 44 pt language rows below it instead. The outer frame is what a finger
-    /// hits; the inner one is what the eye sees.
+    /// WHY the target is wider than the glyph (#241 device feedback): the glyph sat in
+    /// a bare 32 pt frame, under the 44 pt minimum, and closing the panel measured 10
+    /// to 22 seconds per attempt on device — taps aimed at the close control landed on
+    /// the 44 pt language rows below it instead. The frame is what a finger hits.
     ///
-    /// WHY glass rather than a bare glyph: against the mic's filled pill, an
-    /// unbacked icon read as unfinished rather than as a control.
-    ///
-    /// The ☰ and the panel's ✕ no longer go through here (lot 1.13, `menuGlyph`):
-    /// they are bare ink, and the voice notes' ring went with the ☰'s pill. Only the
-    /// gear keeps its glass.
+    /// WHY no glass any more: the ☰, the ✕ and the mic are ink without a backing since
+    /// lot 1.13, and a lone glass circle beside them read as another style. The
+    /// near-invisible fill keeps the whole frame tappable: a keyboard extension
+    /// delivers no touch on fully transparent pixels.
     private func barIcon(systemName: String, size: CGFloat) -> some View {
         Image(systemName: systemName)
-            .font(.system(size: size, weight: .medium))
-            .foregroundColor(.ouisprPillIconSecondary)
-            .frame(width: iconDiameter, height: iconDiameter)
-            .ouisprGlass(in: AnyShape(Circle()))
+            .font(.system(size: size, weight: .semibold))
+            .foregroundStyle(Color.ouisprInk)
             .frame(width: 44, height: 44)
+            .background(Color.black.opacity(0.001))
             .contentShape(Rectangle())
     }
 
@@ -1108,7 +1115,7 @@ struct ToolbarView: View {
                 )
                 .shadow(color: .black.opacity(0.18), radius: 3, x: 0, y: 1)
                 // The pill stays 28 pt tall; only the touch target grows to 44.
-                // See `barIcon` for why the two are separated.
+                // The eye's size and the finger's 44 pt are separated on purpose (#241).
                 .frame(height: 44)
                 .contentShape(Rectangle())
         }

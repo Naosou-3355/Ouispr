@@ -243,8 +243,10 @@ struct HomeView: View {
 
     // MARK: - Top Bar
 
-    /// The settings, top right: a glass circle of 44 pt, the screen's one control up
-    /// there. The mode is said and chosen under the character (`HomeModeMenu`).
+    /// The settings, top right: a bare ink gear in a 44 pt target, the screen's one
+    /// control up there (lot 1.14: no glass circle, like the mode name and the mic, which
+    /// are ink without a backing). The mode is said and chosen under the character
+    /// (`HomeModeMenu`).
     private var topBar: some View {
         HStack {
             Spacer()
@@ -252,12 +254,12 @@ struct HomeView: View {
                 sheet = .settings
             } label: {
                 Image(systemName: "gearshape")
-                    .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(Color.ouisprTextPrimary)
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(Color.ouisprInk)
                     .frame(width: 44, height: 44)
-                    .ouisprGlass(in: Circle())
+                    .contentShape(Rectangle())
             }
-            .buttonStyle(GlassPressStyle())
+            .buttonStyle(GlassPressStyle(pressedScale: 0.88, pressedOpacity: 0.7))
             .accessibilityLabel("Settings")
             .accessibilityIdentifier("home.settings")
         }

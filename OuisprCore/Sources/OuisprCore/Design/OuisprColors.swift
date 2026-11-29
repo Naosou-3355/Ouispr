@@ -94,8 +94,9 @@ public extension Color {
 
     // MARK: - Keyboard pill controls
 
-    /// Icon tint for a secondary pill control in the keyboard area: the panel
-    /// toggle and gear in `ToolbarView`, the cancel button in `RecordingOverlay`.
+    /// Icon tint for a secondary pill control in the keyboard area. Since lots 1.13 and
+    /// 1.14 the bar's controls are bare `ouisprInk` glyphs and none uses this any more;
+    /// it remains for the onboarding scene's captions. History below.
     ///
     /// WHY it is shared (#241): those pills sit in the same 52pt bar and swap
     /// places as the keyboard changes state, so a control that is black in one
