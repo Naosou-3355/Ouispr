@@ -16,7 +16,7 @@ enum InKeyboardSpeechAssets {
     private static var inFlight = false
 
     static func prepareIfBeta() {
-        guard OuisprVariant.current == .beta, !inFlight else { return }
+        guard InKeyboardDictationPolicy.isEnabled, OuisprVariant.current == .beta, !inFlight else { return }
         guard #available(iOS 26.0, *), SpeechTranscriber.isAvailable,
               let code = TranscriptionLanguagePolicy.snapshot().sttLanguageCode else { return }
         inFlight = true

@@ -13,78 +13,83 @@ final class InKeyboardDictationPolicyTests: XCTestCase {
     }
 
     func testAColdTapInTheBetaIsTakenInTheKeyboard() {
-        XCTAssertEqual(Policy.route(coldTap()), .inKeyboard)
+        XCTAssertEqual(Policy.route(coldTap(), enabled: true), .inKeyboard)
+    }
+
+    func testThePathIsOffSoEveryTapGoesToTheApp() {
+        XCTAssertFalse(Policy.isEnabled)
+        XCTAssertEqual(Policy.route(coldTap()), .app(reason: "disabled"))
     }
 
     func testTheEverydayAppNeverDictatesInTheKeyboard() {
         var inputs = coldTap()
         inputs.isBetaBuild = false
-        XCTAssertEqual(Policy.route(inputs), .app(reason: "not-beta"))
+        XCTAssertEqual(Policy.route(inputs, enabled: true), .app(reason: "not-beta"))
     }
 
     func testAWarmAppKeepsTheTapForParakeet() {
         var inputs = coldTap()
         inputs.appHeartbeatAge = 2.9
-        XCTAssertEqual(Policy.route(inputs), .app(reason: "app-warm"))
+        XCTAssertEqual(Policy.route(inputs, enabled: true), .app(reason: "app-warm"))
     }
 
     func testAStaleHeartbeatIsACold() {
         var inputs = coldTap()
         inputs.appHeartbeatAge = 30
-        XCTAssertEqual(Policy.route(inputs), .inKeyboard)
+        XCTAssertEqual(Policy.route(inputs, enabled: true), .inKeyboard)
     }
 
     func testTheHeartbeatThresholdCoversTheIdleThrottle() {
         // The idle engine writes every 3 s: a heartbeat just under 4.5 s is warm.
         var inputs = coldTap()
         inputs.appHeartbeatAge = 4.4
-        XCTAssertEqual(Policy.route(inputs), .app(reason: "app-warm"))
+        XCTAssertEqual(Policy.route(inputs, enabled: true), .app(reason: "app-warm"))
         inputs.appHeartbeatAge = 4.6
-        XCTAssertEqual(Policy.route(inputs), .inKeyboard)
+        XCTAssertEqual(Policy.route(inputs, enabled: true), .inKeyboard)
     }
 
     func testTypingInsideOuisprLeavesTheTapToTheApp() {
         var inputs = coldTap()
         inputs.appIsForeground = true
-        XCTAssertEqual(Policy.route(inputs), .app(reason: "app-foreground"))
+        XCTAssertEqual(Policy.route(inputs, enabled: true), .app(reason: "app-foreground"))
     }
 
     func testBeforeIOS26TheAppKeepsTheTap() {
         var inputs = coldTap()
         inputs.systemMajorVersion = 18
-        XCTAssertEqual(Policy.route(inputs), .app(reason: "ios-18"))
+        XCTAssertEqual(Policy.route(inputs, enabled: true), .app(reason: "ios-18"))
     }
 
     func testWithoutSpeechTranscriberTheAppKeepsTheTap() {
         var inputs = coldTap()
         inputs.speechTranscriberAvailable = false
-        XCTAssertEqual(Policy.route(inputs), .app(reason: "no-speechtranscriber"))
+        XCTAssertEqual(Policy.route(inputs, enabled: true), .app(reason: "no-speechtranscriber"))
     }
 
     func testARefusedMicrophoneIsSaidInTheKeyboard() {
         var inputs = coldTap()
         inputs.microphone = .denied
-        XCTAssertEqual(Policy.route(inputs), .microphoneDenied)
+        XCTAssertEqual(Policy.route(inputs, enabled: true), .microphoneDenied)
     }
 
     func testANeverAskedMicrophoneGoesToTheAppWhichCanAsk() {
         var inputs = coldTap()
         inputs.microphone = .undetermined
-        XCTAssertEqual(Policy.route(inputs), .app(reason: "microphone-undetermined"))
+        XCTAssertEqual(Policy.route(inputs, enabled: true), .app(reason: "microphone-undetermined"))
     }
 
     func testAutomaticDetectionKeepsTodaysPath() {
         var inputs = coldTap()
         inputs.languageCode = nil
-        XCTAssertEqual(Policy.route(inputs), .app(reason: "auto-detect"))
+        XCTAssertEqual(Policy.route(inputs, enabled: true), .app(reason: "auto-detect"))
     }
 
     func testAMissingModelGoesToTheAppAndAnUnknownOneDoesNot() {
         var inputs = coldTap()
         inputs.localeInstalled = false
-        XCTAssertEqual(Policy.route(inputs), .app(reason: "locale-fr-missing"))
+        XCTAssertEqual(Policy.route(inputs, enabled: true), .app(reason: "locale-fr-missing"))
         inputs.localeInstalled = nil
-        XCTAssertEqual(Policy.route(inputs), .inKeyboard)
+        XCTAssertEqual(Policy.route(inputs, enabled: true), .inKeyboard)
     }
 
     func testSafetyNet() {

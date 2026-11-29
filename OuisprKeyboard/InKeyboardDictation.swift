@@ -70,7 +70,7 @@ final class InKeyboardDictation {
     /// A keyboard controller appeared: load the capture page and check the language's
     /// model now, off the tap's path. The microphone stays closed.
     func prewarm(in view: UIView) {
-        guard OuisprVariant.current == .beta, recognizer() != nil else { return }
+        guard InKeyboardDictationPolicy.isEnabled, OuisprVariant.current == .beta, recognizer() != nil else { return }
         if capture == nil {
             let capture = InKeyboardWebCapture()
             capture.onEvent = { [weak self] event in self?.handle(event) }

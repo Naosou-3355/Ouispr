@@ -24,6 +24,12 @@ public enum InKeyboardDictationPolicy {
     /// fast path), so a heartbeat younger than this means the engine is running and the
     /// app can record from the background, as it always has. 1.5 s of slack over the
     /// throttle absorbs a late audio callback.
+    /// Off since 2026-11-29: on the device, Apple's transcription proved clearly worse
+    /// than Parakeet, so every tap takes the app path again (open the app, Parakeet
+    /// transcribes, automatic return to the previous app). The code stays for a later
+    /// trial; flipping this back is the only switch.
+    public static let isEnabled = false
+
     public static let warmHeartbeatAge: TimeInterval = 4.5
 
     /// No first sample by then: the keyboard gives up on its own capture and takes the
@@ -94,7 +100,8 @@ public enum InKeyboardDictationPolicy {
     }
 
     /// The route for one mic tap. Every `.app` names its reason, for the log line.
-    public static func route(_ inputs: TapInputs) -> TapRoute {
+    public static func route(_ inputs: TapInputs, enabled: Bool = isEnabled) -> TapRoute {
+        guard enabled else { return .app(reason: "disabled") }
         guard inputs.isBetaBuild else { return .app(reason: "not-beta") }
         guard inputs.systemMajorVersion >= 26 else { return .app(reason: "ios-\(inputs.systemMajorVersion)") }
         guard inputs.speechTranscriberAvailable else { return .app(reason: "no-speechtranscriber") }
