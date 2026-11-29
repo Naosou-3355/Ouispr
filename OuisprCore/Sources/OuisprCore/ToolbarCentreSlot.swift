@@ -90,12 +90,30 @@ public enum ToolbarCentreSlot: Equatable, Sendable {
     /// The « Ajouter au vocabulaire » pill, in one of its two states (lot 1.10).
     case vocabulary(VocabularyPill)
 
-    /// What the vocabulary pill says.
+    /// What the selection strip says (lot 1.10, three cells since lot 1.0).
     public enum VocabularyPill: Equatable, Sendable {
-        /// « Ajouter au vocabulaire + » for the selected term.
+        /// « Mémoriser » for the selected term, when the spell checker has nothing to
+        /// propose for it.
         case offer(term: String)
-        /// « Ajouté ✓ » for a moment after the tap; a second tap undoes the add.
+        /// « Mémorisé ✓ » for a moment after the tap; a second tap undoes the add.
         case added(term: String)
+        /// One selected word the spell checker would correct: three cells —
+        /// « term » (keep), **correction** (replace), « Mémoriser » (add to vocabulary).
+        case correction(term: String, correction: String)
+        /// The same three cells, the right one reading « Mémorisé ✓ » for a moment;
+        /// a second tap on it undoes the add.
+        case correctionMemorized(term: String, correction: String)
+        /// The word was just replaced: « ↺ term » takes the replacement back, for a
+        /// moment.
+        case corrected(original: String, correction: String)
+
+        /// Whether this is the three-cell strip, which needs the bar's width.
+        public var isCorrectionStrip: Bool {
+            switch self {
+            case .correction, .correctionMemorized: return true
+            case .offer, .added, .corrected: return false
+            }
+        }
     }
 
     /// The autocorrect suggestion bar.
@@ -200,11 +218,14 @@ public enum ToolbarCentreSlot: Equatable, Sendable {
     ///
     /// The panel hint (#639) least of all: it points at the ☰, and the long press it
     /// teaches is on the ☰. The vocabulary pill neither: it is one short capsule, and
-    /// a user who just selected a word may still want the panel.
+    /// a user who just selected a word may still want the panel. The three-cell
+    /// correction strip does (lot 1.0, Alex's call): three legible cells and the mic
+    /// do not fit beside the ☰, which comes back as soon as the selection goes.
     public var evictsHamburger: Bool {
         switch self {
         case .error, .recoveredTranscription, .dictationUndo, .suggestions: return true
-        case .choosingMode, .vocabulary, .dictationUnavailable, .polishUnavailable, .armedMode,
+        case .vocabulary(let pill): return pill.isCorrectionStrip
+        case .choosingMode, .dictationUnavailable, .polishUnavailable, .armedMode,
              .armedModeInactive, .panelHint, .discoveryHint, .empty:
             return false
         }

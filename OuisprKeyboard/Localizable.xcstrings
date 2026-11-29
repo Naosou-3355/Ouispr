@@ -864,46 +864,98 @@
         }
       }
     },
-    "Add to vocabulary" : {
-      "comment" : "Keyboard toolbar pill shown while a word is selected in the host app (lot 1.10): one tap adds the selected word to Ouispr's vocabulary. Followed by a + glyph.",
+    "« %@ »" : {
+      "comment" : "Keyboard selection strip, left cell (lot 1.0): the selected word in French quotes; tapping keeps it as it is.",
+      "extractionState" : "manual",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ajouter au vocabulaire"
+            "value" : "« %@ »"
           }
         }
       }
     },
-    "Added" : {
-      "comment" : "Keyboard toolbar pill for 1.5 s after the selected word was added to the vocabulary (lot 1.10). Followed by a checkmark. Tapping it undoes the add.",
+    "%@ memorized. Double-tap to undo." : {
+      "comment" : "Accessibility label of « Mémorisé ✓ » (lot 1.0). The argument is the word just added to the vocabulary.",
+      "extractionState" : "manual",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ajouté"
+            "value" : "%@ mémorisé. Touchez deux fois pour annuler."
           }
         }
       }
     },
-    "Add %@ to vocabulary" : {
-      "comment" : "Accessibility label of the keyboard's vocabulary pill (lot 1.10). The argument is the selected word.",
+    "Correct to %@" : {
+      "comment" : "Accessibility label of the selection strip's centre cell (lot 1.0). The argument is the correction.",
+      "extractionState" : "manual",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ajouter « %@ » au vocabulaire"
+            "value" : "Corriger en %@"
           }
         }
       }
     },
-    "Added %@ to vocabulary. Double-tap to undo." : {
-      "comment" : "Accessibility label of the keyboard's vocabulary pill right after the add (lot 1.10). The argument is the word just added.",
+    "Corrected to %@. Double-tap to restore %@." : {
+      "comment" : "Accessibility label of the « ↺ » chip after a correction (lot 1.0). First argument: the correction; second: the original word.",
+      "extractionState" : "manual",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "« %@ » ajouté au vocabulaire. Touchez deux fois pour annuler."
+            "value" : "Corrigé en %1$@. Touchez deux fois pour remettre %2$@."
+          }
+        }
+      }
+    },
+    "Keep %@" : {
+      "comment" : "Accessibility label of the selection strip's left cell (lot 1.0). The argument is the selected word.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Garder %@"
+          }
+        }
+      }
+    },
+    "Memorize" : {
+      "comment" : "Keyboard toolbar, beside a book glyph, while a word is selected (lot 1.0): adds it to Ouispr's vocabulary.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mémoriser"
+          }
+        }
+      }
+    },
+    "Memorize %@" : {
+      "comment" : "Accessibility label of « Mémoriser » (lot 1.0). The argument is the selected word.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mémoriser %@"
+          }
+        }
+      }
+    },
+    "Memorized" : {
+      "comment" : "Keyboard toolbar for 1.5 s after « Mémoriser », followed by a checkmark (lot 1.0). Tapping it undoes the add.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mémorisé"
           }
         }
       }

@@ -1,5 +1,6 @@
 // OuisprKeyboard/KeyboardVocabularyPill.swift
-// « Ajouter au vocabulaire + » for the word selected in the host app (lot 1.10).
+// The selection strip: « Mémoriser » for a selected word (lot 1.10), and keep / correct /
+// memorize when the spell checker would correct it (lot 1.0).
 import Foundation
 import UIKit
 import OuisprCore
@@ -8,8 +9,10 @@ import OuisprCore
 ///
 /// ### What it does
 ///
-/// When the user selects a word in any app, the centre slot offers « Ajouter au
-/// vocabulaire + ». A tap drops a request in `VocabularyKeyboardInbox` (the keyboard
+/// When the user selects a word in any app, the centre slot offers « Mémoriser ». When
+/// the selection is one word the spell checker would correct, it shows three cells
+/// instead: « mot » keeps it, the correction in bold replaces it (« ↺ mot » then takes
+/// it back for a moment), « Mémoriser » adds it to the vocabulary. A tap on Mémoriser drops a request in `VocabularyKeyboardInbox` (the keyboard
 /// never writes `vocabulary.json`; OuisprApp does, when it next comes forward), the
 /// pill turns into « Ajouté ✓ » for 1.5 s with a light haptic, and a tap on it takes
 /// the request back.
@@ -34,8 +37,11 @@ final class KeyboardVocabularyState: ObservableObject {
     /// What the pill shows, or nil for no pill.
     @Published private(set) var pill: ToolbarCentreSlot.VocabularyPill?
 
-    /// How long « Ajouté ✓ » stays before the pill leaves.
+    /// How long « Mémorisé ✓ » stays before the pill leaves.
     static let addedDuration: TimeInterval = 1.5
+
+    /// How long « ↺ mot » stays after a correction, to take it back.
+    static let correctedDuration: TimeInterval = 2.5
 
     /// Every term the keyboard treats as stored: the file plus the pending adds, minus
     /// the pending undos. Lowercased lookups go through `VocabularySelectionCandidate`.
@@ -48,8 +54,11 @@ final class KeyboardVocabularyState: ObservableObject {
     /// The add that « Ajouté ✓ » would undo.
     private var lastRequest: VocabularyKeyboardRequest?
 
-    /// Ends the « Ajouté ✓ » state.
+    /// Ends the « Mémorisé ✓ » state.
     private var addedTimer: Timer?
+
+    /// Ends the « ↺ mot » state after a correction.
+    private var correctedTimer: Timer?
 
     /// Whether the user may use the vocabulary at all, read when the keyboard appears.
     private var isEntitled = false
@@ -82,66 +91,170 @@ final class KeyboardVocabularyState: ObservableObject {
     ///   read into the vocabulary.
     func selectionChanged(_ selection: String?, isSecure: Bool) {
         let selection = (selection?.isEmpty ?? true) ? nil : selection
+        // A correction consumes the selection it replaced; its « ↺ » outlives it.
+        if selection == nil, case .corrected = pill {
+            lastSelection = nil
+            return
+        }
         guard selection != lastSelection else { return }
         lastSelection = selection
-        // « Ajouté ✓ » belongs to the word it was tapped on: a new selection ends it.
+        // « Mémorisé ✓ » and « ↺ » belong to the word they were tapped on: a new
+        // selection ends them.
         endAddedState()
+        endCorrectedState()
         guard let selection, isEntitled, inbox != nil else {
             pill = nil
             return
         }
-        guard knownTerms.count < VocabularyStore.maxEntries else {
+        guard knownTerms.count < VocabularyStore.maxEntries,
+              let term = VocabularySelectionCandidate
+                .term(fromSelection: selection, isSecure: isSecure, existingTerms: knownTerms)
+        else {
             pill = nil
             return
         }
-        pill = VocabularySelectionCandidate
-            .term(fromSelection: selection, isSecure: isSecure, existingTerms: knownTerms)
-            .map { .offer(term: $0) }
+        // WHY isAtSentenceStart false: a selection sits anywhere in a sentence, and a
+        // checker told it starts one would propose a capital the text does not need.
+        if let correction = SelectionCorrection.proposal(for: term, spellCheck: {
+            TextPredictionEngine.shared.spellCheck($0, isAtSentenceStart: false)?.correction
+        }) {
+            pill = .correction(term: term, correction: correction)
+        } else {
+            pill = .offer(term: term)
+        }
     }
 
     // MARK: - Taps
 
-    /// « Ajouter au vocabulaire + ».
+    /// « Mémoriser », alone or as the strip's right cell.
     func addTapped() {
-        guard case .offer(let term) = pill, let inbox, let request = inbox.add(term: term) else {
+        let term: String
+        var correction: String?
+        switch pill {
+        case .offer(let value): term = value
+        case .correction(let value, let proposed): term = value; correction = proposed
+        default:
+            HapticFeedback.actionRefused()
+            return
+        }
+        guard let inbox, let request = inbox.add(term: term) else {
             HapticFeedback.actionRefused()
             return
         }
         lastRequest = request
         HapticFeedback.vocabularyTermAdded()
         refreshVocabulary()
-        pill = .added(term: term)
+        if let correction {
+            pill = .correctionMemorized(term: term, correction: correction)
+        } else {
+            pill = .added(term: term)
+        }
         addedTimer?.invalidate()
         addedTimer = Timer.scheduledTimer(withTimeInterval: Self.addedDuration, repeats: false) { _ in
             MainActor.assumeIsolated { KeyboardVocabularyState.shared.addedTimerFired() }
         }
     }
 
-    /// « Ajouté ✓ »: take the add back, and offer the word again.
+    /// « Mémorisé ✓ »: take the add back, and offer the word again.
     func addedTapped() {
-        guard case .added(let term) = pill, let inbox, let request = lastRequest else { return }
+        guard let inbox, let request = lastRequest else { return }
+        let restored: ToolbarCentreSlot.VocabularyPill
+        switch pill {
+        case .added(let term): restored = .offer(term: term)
+        case .correctionMemorized(let term, let correction): restored = .correction(term: term, correction: correction)
+        default: return
+        }
         inbox.undo(request)
         lastRequest = nil
         addedTimer?.invalidate()
         addedTimer = nil
         HapticFeedback.keyTapped()
         refreshVocabulary()
-        pill = .offer(term: term)
+        pill = restored
+    }
+
+    /// « mot », the strip's left cell: keep the word as it is. The text is not
+    /// touched; the strip leaves, and the same selection does not bring it back.
+    func keepTapped() {
+        guard pill?.isCorrectionStrip == true else { return }
+        endAddedState()
+        HapticFeedback.keyTapped()
+        pill = nil
+    }
+
+    /// The correction, the strip's centre cell: replace the selected word.
+    ///
+    /// WHY the selection is read again first: the term can be a trimmed copy of the
+    /// selection (`VocabularySelectionCandidate` drops surrounding punctuation), and
+    /// replacing the whole selection with it would delete that punctuation too.
+    func correctTapped() {
+        let term: String, correction: String
+        switch pill {
+        case .correction(let value, let proposed), .correctionMemorized(let value, let proposed):
+            term = value; correction = proposed
+        default: return
+        }
+        guard let proxy = KeyboardState.shared.controller?.textDocumentProxy,
+              proxy.selectedText == term else {
+            HapticFeedback.actionRefused()
+            return
+        }
+        endAddedState()
+        proxy.insertText(correction)
+        HapticFeedback.autocorrectApplied()
+        pill = .corrected(original: term, correction: correction)
+        correctedTimer?.invalidate()
+        correctedTimer = Timer.scheduledTimer(withTimeInterval: Self.correctedDuration, repeats: false) { _ in
+            MainActor.assumeIsolated { KeyboardVocabularyState.shared.correctedTimerFired() }
+        }
+    }
+
+    /// « ↺ mot »: put the original word back, if the correction is still right
+    /// before the cursor.
+    func correctedTapped() {
+        guard case .corrected(let original, let correction) = pill else { return }
+        endCorrectedState()
+        pill = nil
+        guard let proxy = KeyboardState.shared.controller?.textDocumentProxy,
+              (proxy.documentContextBeforeInput ?? "").hasSuffix(correction) else {
+            HapticFeedback.actionRefused()
+            return
+        }
+        for _ in correction { proxy.deleteBackward() }
+        proxy.insertText(original)
+        HapticFeedback.keyTapped()
     }
 
     private func addedTimerFired() {
         addedTimer = nil
-        guard case .added = pill else { return }
+        switch pill {
+        case .added, .correctionMemorized: break
+        default: return
+        }
         lastRequest = nil
         // The word is in the vocabulary now, so the same selection offers nothing.
         pill = nil
     }
 
+    private func correctedTimerFired() {
+        correctedTimer = nil
+        guard case .corrected = pill else { return }
+        pill = nil
+    }
+
     private func endAddedState() {
-        guard case .added = pill else { return }
+        switch pill {
+        case .added, .correctionMemorized: break
+        default: return
+        }
         addedTimer?.invalidate()
         addedTimer = nil
         lastRequest = nil
+    }
+
+    private func endCorrectedState() {
+        correctedTimer?.invalidate()
+        correctedTimer = nil
     }
 }
 

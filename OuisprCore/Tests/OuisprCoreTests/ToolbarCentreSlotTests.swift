@@ -71,6 +71,19 @@ final class ToolbarCentreSlotTests: XCTestCase {
         XCTAssertFalse(ToolbarCentreSlot.vocabulary(.added(term: "Pivi")).evictsHamburger)
     }
 
+    // MARK: Correction strip (lot 1.0)
+
+    func testTheCorrectionStripTakesTheVocabularyRungAndEvictsTheHamburger() {
+        let strip = ToolbarCentreSlot.VocabularyPill.correction(term: "Cartié", correction: "Cartier")
+        XCTAssertEqual(resolve(vocabularyPill: strip, hasSuggestions: true, offersPanelHint: true), .vocabulary(strip))
+        XCTAssertTrue(ToolbarCentreSlot.vocabulary(strip).evictsHamburger)
+        XCTAssertTrue(ToolbarCentreSlot.vocabulary(.correctionMemorized(term: "Cartié", correction: "Cartier")).evictsHamburger)
+        // The confirmation after a replacement is one capsule: the ☰ comes back.
+        XCTAssertFalse(ToolbarCentreSlot.vocabulary(.corrected(original: "Cartié", correction: "Cartier")).evictsHamburger)
+        XCTAssertEqual(resolve(offersDictationUndo: true, vocabularyPill: strip), .dictationUndo)
+        XCTAssertEqual(resolve(errorMessage: "boom", vocabularyPill: strip), .error("boom"))
+    }
+
     /// The fan is open under the user's thumb, so the bar titles it — even over an
     /// error, which by then describes a dictation that already ended.
     func testChoosingAModeOutranksEverything() {

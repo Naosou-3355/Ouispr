@@ -83,6 +83,17 @@ struct ToolbarView: View {
     /// « Ajouté ✓ » was tapped: undo the add.
     var onVocabularyAddedTap: (() -> Void)?
 
+    /// The correction strip's « mot »: keep the word (lot 1.0).
+    var onSelectionKeepTap: (() -> Void)?
+
+    /// The correction strip's bold correction: replace the word.
+    var onSelectionCorrectTap: (() -> Void)?
+
+    /// « ↺ mot » after a correction: put the word back.
+    var onSelectionCorrectedTap: (() -> Void)?
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     /// Whether the hamburger panel currently fills the keyboard area (#241).
     /// Drives which of the two presentations above the bar renders.
     var isPanelOpen: Bool = false
@@ -358,9 +369,7 @@ struct ToolbarView: View {
             dictationUndoButton
             Spacer()
         case .vocabulary(let pill):
-            Spacer(minLength: 0)
-            vocabularyPillButton(pill)
-            Spacer(minLength: 0)
+            vocabularySlot(pill)
         case .suggestions:
             SuggestionBarView(
                 suggestions: suggestions,
@@ -917,6 +926,64 @@ struct ToolbarView: View {
         .accessibilityLabel(Text("Undo dictation insertion"))
     }
 
+    /// The selection's occupant: the three-cell strip, the « ↺ » after a correction, or
+    /// the single « Mémoriser » pill. They come and go in 0.15 s (a fade alone under
+    /// Reduce Motion, a fade with a slight scale otherwise).
+    @ViewBuilder
+    private func vocabularySlot(_ pill: ToolbarCentreSlot.VocabularyPill) -> some View {
+        Group {
+            switch pill {
+            case .correction(let term, let correction), .correctionMemorized(let term, let correction):
+                SelectionCorrectionStrip(
+                    term: term,
+                    correction: correction,
+                    isMemorized: pill != .correction(term: term, correction: correction),
+                    onKeep: { onSelectionKeepTap?() },
+                    onCorrect: { onSelectionCorrectTap?() },
+                    onMemorize: { onVocabularyAddTap?() },
+                    onUndoMemorize: { onVocabularyAddedTap?() }
+                )
+            case .corrected(let original, let correction):
+                Spacer(minLength: 0)
+                correctedChip(original: original, correction: correction)
+                Spacer(minLength: 0)
+            case .offer, .added:
+                Spacer(minLength: 0)
+                vocabularyPillButton(pill)
+                Spacer(minLength: 0)
+            }
+        }
+        .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.97)))
+        .animation(.easeOut(duration: 0.15), value: pill)
+    }
+
+    /// « ↺ mot » for a moment after a correction: the replacement, visible and
+    /// reversible. The accent, like the bar's other undo controls.
+    private func correctedChip(original: String, correction: String) -> some View {
+        Button {
+            onSelectionCorrectedTap?()
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: "arrow.uturn.backward")
+                    .font(.system(size: 12, weight: .semibold))
+                Text("\u{00AB}\u{202F}\(original)\u{202F}\u{00BB}")
+                    .font(.system(size: 15, weight: .semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .truncationMode(.middle)
+            }
+            .foregroundColor(.ouisprAccentText)
+            .padding(.horizontal, 14)
+            .frame(height: iconDiameter)
+            .ouisprGlass(in: AnyShape(Capsule()))
+            .frame(height: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(GlassPressStyle())
+        .accessibilityIdentifier("kbd.selection.corrected")
+        .accessibilityLabel(Text("Corrected to \(correction). Double-tap to restore \(original)."))
+    }
+
     /// « Ajouter au vocabulaire + », then « Ajouté ✓ » (lot 1.10), as in Wispr Flow's
     /// "Add to Dictionary +".
     ///
@@ -930,20 +997,19 @@ struct ToolbarView: View {
         if case .added = pill { isAdded = true } else { isAdded = false }
         let term: String
         switch pill {
-        case .offer(let value), .added(let value): term = value
+        case .offer(let value), .added(let value), .correction(let value, _),
+             .correctionMemorized(let value, _), .corrected(let value, _):
+            term = value
         }
         return Button {
             if isAdded { onVocabularyAddedTap?() } else { onVocabularyAddTap?() }
         } label: {
-            HStack(spacing: 5) {
-                Text(isAdded ? "Added" : "Add to vocabulary")
-                    .font(.system(size: 15, weight: .semibold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                Image(systemName: isAdded ? "checkmark" : "plus")
-                    .font(.system(size: 13, weight: .semibold))
-            }
-            .foregroundColor(isAdded ? .ouisprAccentText : .ouisprInk)
+            // « Mémoriser » with the book since lot 1.0: the same words and glyph as
+            // the strip's right cell, so the action reads the same with or without a
+            // correction beside it.
+            MemorizeLabel(isMemorized: isAdded)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
             .padding(.horizontal, 14)
             .frame(height: iconDiameter)
             .ouisprGlass(in: AnyShape(Capsule()))
@@ -955,8 +1021,8 @@ struct ToolbarView: View {
         .buttonStyle(GlassPressStyle())
         .accessibilityIdentifier(isAdded ? "kbd.vocabulary.added" : "kbd.vocabulary.add")
         .accessibilityLabel(isAdded
-            ? Text("Added \(term) to vocabulary. Double-tap to undo.")
-            : Text("Add \(term) to vocabulary"))
+            ? Text("\(term) memorized. Double-tap to undo.")
+            : Text("Memorize \(term)"))
     }
 
     /// A dictation's text was produced and never typed, and is in OuisprApp (#860).
