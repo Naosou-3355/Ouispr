@@ -20,16 +20,16 @@ import Foundation
 /// a device, and the only part `swift test` can reach.
 public enum InKeyboardDictationPolicy {
 
-    /// The app's idle engine writes its heartbeat every 3 s (`UnifiedAudioEngine`, idle
-    /// fast path), so a heartbeat younger than this means the engine is running and the
-    /// app can record from the background, as it always has. 1.5 s of slack over the
-    /// throttle absorbs a late audio callback.
     /// Off since 2026-11-29: on the device, Apple's transcription proved clearly worse
     /// than Parakeet, so every tap takes the app path again (open the app, Parakeet
     /// transcribes, automatic return to the previous app). The code stays for a later
     /// trial; flipping this back is the only switch.
     public static let isEnabled = false
 
+    /// The app's idle engine writes its heartbeat every 3 s (`UnifiedAudioEngine`, idle
+    /// fast path), so a heartbeat younger than this means the engine is running and the
+    /// app can record from the background, as it always has. 1.5 s of slack over the
+    /// throttle absorbs a late audio callback.
     public static let warmHeartbeatAge: TimeInterval = 4.5
 
     /// No first sample by then: the keyboard gives up on its own capture and takes the
