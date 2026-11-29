@@ -7,10 +7,10 @@ import OuisprCore
 
 /// Live Activity configuration for Ouispr.
 ///
-/// WHY all views in one file:
-/// Widget extensions should minimize file count. The compact/expanded/lock screen
-/// views are tightly coupled — they share the same ContentState and brand assets.
-/// Splitting them would add complexity without benefit.
+/// Since lot 1.12 (owner's bench of 29 Nov 2026) the dictation is drawn by the app's
+/// ink character rather than by the logo bars and SF Symbols: eyes at rest, the wave
+/// while it listens, a crest while it works, laughing eyes when the text is written.
+/// The character, its words and its buttons live in `LiveActivityInk.swift`.
 struct OuisprLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: OuisprLiveActivityAttributes.self) { context in
@@ -40,6 +40,16 @@ struct OuisprLiveActivity: Widget {
         }
     }
 
+    // MARK: - Sizes
+
+    /// The character's scale per presentation, in points per point of the app's 240 pt
+    /// character: the wave is about 40 pt wide in the pill, 58 pt expanded.
+    private enum InkScale {
+        static let compact: CGFloat = 0.34
+        static let minimal: CGFloat = 0.3
+        static let expanded: CGFloat = 0.5
+    }
+
     // MARK: - Voice notes (#620)
 
     /// The voice note ring, when it owns the island for this state. Nil means the
@@ -62,7 +72,8 @@ struct OuisprLiveActivity: Widget {
 
     // MARK: - Compact Views (Dynamic Island pill)
 
-    /// Compact leading: logo bars (static in standby, animated heights in recording)
+    /// Compact leading: the character in its pose; while recording, the wave follows
+    /// the voice the app pushes once a second.
     @ViewBuilder
     private func compactLeading(context: ActivityViewContext<OuisprLiveActivityAttributes>) -> some View {
         if voiceNotes(context) != nil {
@@ -70,117 +81,58 @@ struct OuisprLiveActivity: Widget {
             MiniLogoBars(levels: [0.43, 1.0, 0.64], animated: false)
                 .frame(width: 20, height: 14)
         } else {
-        switch context.state.phase {
-        case .standby:
-            // Static 3-bar logo at mini size
-            MiniLogoBars(levels: [0.43, 1.0, 0.64], animated: false)
-                .frame(width: 20, height: 14)
-        case .recording:
-            // Animated bars driven by waveform data
-            let levels = normalizedLevels(context.state.waveformLevels, count: 3)
-            MiniLogoBars(levels: levels, animated: true)
-                .frame(width: 20, height: 14)
-        case .transcribing:
-            // Pulsing bars at medium height
-            MiniLogoBars(levels: [0.4, 0.6, 0.4], animated: true)
-                .frame(width: 20, height: 14)
-        case .processing:
-            // A pronounced centre peak, echoing the localized peak the keyboard
-            // overlay sweeps in this stage (#267). Three bars cannot carry the
-            // sweep itself -- ActivityKit's update budget is ~1/s -- so the shape
-            // and the colour of the trailing label do the distinguishing here.
-            MiniLogoBars(levels: [0.25, 0.85, 0.25], animated: true)
-                .frame(width: 20, height: 14)
-        case .ready:
-            Image(systemName: "checkmark.circle.fill")
-                .foregroundColor(Color(hex: 0x22C55E))
-                .font(.system(size: 14))
-        case .failed:
-            Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundColor(Color(hex: 0xEF4444))
-                .font(.system(size: 14))
-        }
+            LiveInkCharacter(pose: LiveInkPose.of(context.state), scale: InkScale.compact, ink: LiveInk.island)
+                .frame(height: 24)
+                .accessibilityElement()
+                .accessibilityLabel(LiveInkWords.state(context.state))
         }
     }
 
-    /// Compact trailing: "On" text in standby, timer in recording
+    /// Compact trailing: the elapsed time while recording, in ink. The other phases
+    /// leave it empty, the character says it; a failure says « Échec », in red, the one
+    /// genuine error the island shows.
     @ViewBuilder
     private func compactTrailing(context: ActivityViewContext<OuisprLiveActivityAttributes>) -> some View {
         if let note = voiceNotes(context) {
             VoiceNoteCompactTrailing(note: note)
         } else {
-        switch context.state.phase {
-        case .standby:
-            if context.state.isPaused {
-                // A call paused standby (#353). A glyph, not the word: the pill grows
-                // with its text, and « En pause » would double its width.
-                Image(systemName: "pause.fill")
-                    .foregroundColor(.white.opacity(0.7))
-                    .font(.system(size: 14))
-            } else {
-                Text("On")
+            switch context.state.phase {
+            case .recording:
+                if let startDate = context.state.recordingStartDate {
+                    // About the width of the wave across the island, so the pill stays
+                    // balanced around the camera.
+                    LiveInkTimer(start: startDate, ink: LiveInk.island, size: 15, width: 40)
+                }
+            case .failed:
+                Text("Failed")
                     .font(.system(size: 14, weight: .semibold))
-                    .foregroundColor(.white)
+                    .foregroundColor(.ouisprRecording)
+            case .standby, .transcribing, .processing, .ready:
+                EmptyView()
             }
-        case .recording:
-            Text("Rec")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundColor(Color(hex: 0xEF4444))
-        case .transcribing:
-            // Small spinner-like indicator via SF Symbol
-            Image(systemName: "ellipsis")
-                .foregroundColor(.white.opacity(0.7))
-                .font(.system(size: 14))
-        case .processing:
-            // Different glyph AND different colour from transcribing: at compact
-            // size the pill shows one icon, so it has to carry the whole
-            // distinction on its own (#267). The lighter accent blue keeps it
-            // apart from transcribing without leaving the brand's blues (#789).
-            Image(systemName: "sparkles")
-                .foregroundColor(Color(hex: 0x6BA3FF))
-                .font(.system(size: 14))
-        case .ready:
-            Text("Done")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundColor(Color(hex: 0x22C55E))
-        case .failed:
-            Image(systemName: "xmark")
-                .foregroundColor(Color(hex: 0xEF4444))
-                .font(.system(size: 14))
-        }
         }
     }
 
     // MARK: - Minimal View
 
+    /// Minimal: the character's eyes in their pose, never following the voice (owner's
+    /// choice): eyes at rest and while recording, the crest while it works, laughing
+    /// eyes when it is done.
     @ViewBuilder
     private func minimalView(context: ActivityViewContext<OuisprLiveActivityAttributes>) -> some View {
         if let note = voiceNotes(context) {
             // Smaller than the compact ring: the minimal circle is tighter still.
-            VoiceNoteRing(note: note, diameter: 14, lineWidth: 2, countSize: 7)
+            VoiceNoteRing(note: note, diameter: 14, lineWidth: 2, countSize: 7, ink: LiveInk.island)
         } else {
-        switch context.state.phase {
-        case .standby where context.state.isPaused:
-            Image(systemName: "pause.fill")
-                .foregroundColor(.white.opacity(0.7))
-                .font(.system(size: 12))
-        case .standby:
-            // Full 3-bar logo even in minimal — single bar was invisible
-            MiniLogoBars(levels: [0.43, 1.0, 0.64], animated: false)
-                .frame(width: 14, height: 12)
-        case .recording:
-            let levels = normalizedLevels(context.state.waveformLevels, count: 3)
-            MiniLogoBars(levels: levels, animated: true)
-                .frame(width: 14, height: 12)
-        case .ready:
-            Image(systemName: "checkmark")
-                .foregroundColor(Color(hex: 0x22C55E))
-                .font(.system(size: 12, weight: .bold))
-        default:
-            Image(systemName: "waveform")
-                .foregroundColor(.white.opacity(0.7))
-                .font(.system(size: 12))
-        }
+            LiveInkCharacter(
+                pose: LiveInkPose.of(context.state, followsVoice: false),
+                scale: InkScale.minimal,
+                ink: LiveInk.island,
+                boxWidth: 24
+            )
+            .frame(height: 20)
+            .accessibilityElement()
+            .accessibilityLabel(LiveInkWords.state(context.state))
         }
     }
 
@@ -195,64 +147,27 @@ struct OuisprLiveActivity: Widget {
                     .frame(width: 24, height: 18)
                 Text(verbatim: "Ouispr")
                     .font(.system(size: 14, weight: .semibold))
-                    .foregroundColor(.white)
+                    .foregroundColor(LiveInk.island)
             }
             .frame(maxHeight: .infinity, alignment: .center)
         } else {
-        HStack(spacing: 8) {
-            // Logo bars
-            MiniLogoBars(
-                levels: context.state.phase == .recording
-                    ? normalizedLevels(context.state.waveformLevels, count: 3)
-                    : [0.43, 1.0, 0.64],
-                animated: context.state.phase == .recording
-                    || context.state.phase == .transcribing
-                    || context.state.phase == .processing
-            )
-            .frame(width: 24, height: 18)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: "Ouispr")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundColor(.white)
-
-                // One line, whatever the language (#664): the leading region is
-                // narrow, and « Enregistrement... » wrapped inside its dots on an
-                // iPhone 15 Pro Max. A label that does not fit shrinks a little,
-                // then truncates, rather than spilling onto a second line.
-                Group {
-                switch context.state.phase {
-                case .standby:
-                    (context.state.isPaused ? Text("Paused") : Text("On"))
-                        .font(.system(size: 12))
-                        .foregroundColor(.white.opacity(0.6))
-                case .recording:
-                    Text("Recording...")
-                        .font(.system(size: 12))
-                        .foregroundColor(Color(hex: 0xEF4444))
-                case .transcribing:
-                    Text("Transcribing...")
-                        .font(.system(size: 12))
-                        .foregroundColor(Color(hex: 0x3D7EFF))
-                case .processing:
-                    Text("Processing...")
-                        .font(.system(size: 12))
-                        .foregroundColor(Color(hex: 0x6BA3FF))
-                case .ready:
-                    Text("Transcription ready")
-                        .font(.system(size: 12))
-                        .foregroundColor(Color(hex: 0x22C55E))
-                case .failed:
-                    Text("Error")
-                        .font(.system(size: 12))
-                        .foregroundColor(Color(hex: 0xEF4444))
-                }
-                }
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+            HStack(spacing: 8) {
+                LiveInkCharacter(pose: LiveInkPose.of(context.state), scale: InkScale.expanded, ink: LiveInk.island)
+                    .frame(height: 40)
+                // One line, whatever the language (#664): a word that does not fit
+                // shrinks a little, then truncates, rather than wrapping.
+                LiveInkWords.state(context.state)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundColor(LiveInk.island.opacity(context.state.phase == .failed ? 0.7 : 1))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
             }
-        }
-        .frame(maxHeight: .infinity, alignment: .center)
+            .frame(maxHeight: .infinity, alignment: .center)
+            .accessibilityElement(children: .combine)
+            // Beside the camera the leading region is about 120 pt wide, and the word
+            // truncated to « J'éc… » even with the region given priority (simulator,
+            // lot 1.12). Below the camera it has the island's width.
+            .dynamicIsland(verticalPlacement: .belowIfTooWide)
         }
     }
 
@@ -260,66 +175,29 @@ struct OuisprLiveActivity: Widget {
     private func expandedTrailing(context: ActivityViewContext<OuisprLiveActivityAttributes>) -> some View {
         if let note = voiceNotes(context), note.isAlerting {
             // The alert's layout (#620 decision 10): the ring, large, on the right.
-            VoiceNoteRing(note: note, diameter: 44, lineWidth: 5, countSize: 18)
+            VoiceNoteRing(note: note, diameter: 44, lineWidth: 5, countSize: 18, ink: LiveInk.island)
                 .frame(maxHeight: .infinity, alignment: .center)
         } else {
-        HStack(spacing: 10) {
-            Spacer(minLength: 0) // Push trailing elements to the right edge
-            switch context.state.phase {
-            case .standby:
-                // Power off button — ends Live Activity via LiveActivityIntent (no app open)
-                Button(intent: StopStandbyIntent()) {
-                    Image(systemName: "power")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundColor(.white.opacity(0.8))
-                        .frame(width: 32, height: 32)
-                        .background(Color.white.opacity(0.15))
-                        .clipShape(Circle())
+            HStack(spacing: 10) {
+                Spacer(minLength: 0) // Push trailing elements to the right edge
+                switch context.state.phase {
+                case .standby:
+                    // Power: ends the Live Activity through its intent, without opening
+                    // the app. Mic: the dictate deep link, as before.
+                    LiveInkPowerButton(ink: LiveInk.island, diameter: 34)
+                    LiveInkMicButton(ink: LiveInk.island, onInk: LiveInk.onInk(.dark), diameter: 34)
+                case .recording:
+                    if let startDate = context.state.recordingStartDate {
+                        LiveInkTimer(start: startDate, ink: LiveInk.island, size: 16, width: 48)
+                    }
+                    LiveInkStopButton(ink: LiveInk.island, onInk: LiveInk.onInk(.dark), diameter: 34)
+                case .transcribing, .processing, .ready, .failed:
+                    EmptyView()
                 }
-                .buttonStyle(.plain)
-
-                // Record button
-                // Force unwrap is safe: compile-time constant deep link, always well-formed.
-                // swiftlint:disable:next force_unwrapping
-                Link(destination: URL(string: "ouispr://dictate")!) {
-                    Image(systemName: "mic.fill")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundColor(.white)
-                        .frame(width: 32, height: 32)
-                        .background(Color(hex: 0x3D7EFF))
-                        .clipShape(Circle())
-                }
-            case .recording:
-                // Stop button (left side)
-                // Force unwrap is safe: compile-time constant deep link, always well-formed.
-                // swiftlint:disable:next force_unwrapping
-                Link(destination: URL(string: "ouispr://stop")!) {
-                    Image(systemName: "stop.fill")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(.white)
-                        .frame(width: 32, height: 32)
-                        .background(Color(hex: 0xEF4444))
-                        .clipShape(Circle())
-                }
-
-                // Timer (right, naturally trailing — aligns with compact trailing)
-                if let startDate = context.state.recordingStartDate {
-                    Text(startDate, style: .timer)
-                        .font(.system(size: 16, weight: .medium, design: .monospaced))
-                        .foregroundColor(.white)
-                        .monospacedDigit()
-                }
-            case .transcribing:
-                ProgressView()
-                    .tint(.white)
-            case .processing:
-                ProgressView()
-                    .tint(Color(hex: 0x6BA3FF))
-            case .ready, .failed:
-                EmptyView()
             }
-        }
-        .frame(maxHeight: .infinity, alignment: .center)
+            .frame(maxHeight: .infinity, alignment: .center)
+            // On the same row as the leading region, once it has moved below the camera.
+            .dynamicIsland(verticalPlacement: .belowIfTooWide)
         }
     }
 
@@ -328,23 +206,15 @@ struct OuisprLiveActivity: Widget {
         if let note = voiceNotes(context) {
             // Under the dictation buttons on a long-press (decision 13), alone under the
             // logo and the large ring on the alert (decision 10).
-            VoiceNoteLine(note: note, showsRing: !note.isAlerting, fontSize: note.isAlerting ? 15 : 13)
+            VoiceNoteLine(note: note, showsRing: !note.isAlerting, fontSize: note.isAlerting ? 15 : 13, ink: LiveInk.island)
                 .padding(.horizontal, 8)
-        } else {
-        switch context.state.phase {
-        case .recording:
-            EmptyView()
-        case .ready:
-            if let preview = context.state.transcriptionPreview {
-                Text(verbatim: preview)
-                    .font(.system(size: 13))
-                    .foregroundColor(.white.opacity(0.8))
-                    .lineLimit(2)
-                    .padding(.horizontal, 8)
-            }
-        default:
-            EmptyView()
-        }
+        } else if context.state.phase == .ready, let preview = context.state.transcriptionPreview {
+            // The user's own words, shown verbatim.
+            Text(verbatim: preview)
+                .font(.system(size: 13))
+                .foregroundColor(LiveInk.island.opacity(0.8))
+                .lineLimit(2)
+                .padding(.horizontal, 8)
         }
     }
 
@@ -357,161 +227,81 @@ struct OuisprLiveActivity: Widget {
             VoiceNoteLockScreen(note: note)
                 .widgetURL(tapURL(context: context))
         } else {
+            DictationLockScreen(state: context.state)
+        }
+    }
+}
+
+// MARK: - Lock Screen (dictation)
+
+/// The Lock Screen banner (and the banner of an iPhone without a Dynamic Island): the
+/// expanded island's layout on the system's own background, its ink following the
+/// system's light or dark appearance (owner's choice, 29 Nov 2026).
+private struct DictationLockScreen: View {
+    let state: OuisprLiveActivityAttributes.ContentState
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let ink = LiveInk.ink(colorScheme)
         HStack(spacing: 12) {
-            // Logo
-            MiniLogoBars(
-                levels: context.state.phase == .recording
-                    ? normalizedLevels(context.state.waveformLevels, count: 3)
-                    : [0.43, 1.0, 0.64],
-                animated: context.state.phase == .recording
-            )
-            .frame(width: 28, height: 20)
+            LiveInkCharacter(pose: LiveInkPose.of(state), scale: 0.5, ink: ink)
+                .frame(height: 40)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: "Ouispr")
+                LiveInkWords.state(state)
                     .font(.system(size: 15, weight: .semibold))
-                    .foregroundColor(.white)
-
-                switch context.state.phase {
-                case .standby:
-                    (context.state.isPaused ? Text("Paused") : Text("On"))
+                    .foregroundColor(ink.opacity(state.phase == .failed ? 0.7 : 1))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                if state.phase == .ready, let preview = state.transcriptionPreview {
+                    // The user's own words, shown verbatim.
+                    Text(verbatim: preview)
                         .font(.system(size: 13))
-                        .foregroundColor(.white.opacity(0.6))
-                case .recording:
-                    if let startDate = context.state.recordingStartDate {
-                        HStack(spacing: 4) {
-                            Circle()
-                                .fill(Color(hex: 0xEF4444))
-                                .frame(width: 6, height: 6)
-                            Text(startDate, style: .timer)
-                                .font(.system(size: 13, design: .monospaced))
-                                .foregroundColor(.white.opacity(0.8))
-                                .monospacedDigit()
-                        }
-                    }
-                case .transcribing:
-                    // Same one-line rule as the expanded island (#664).
-                    Text("Transcribing...")
-                        .font(.system(size: 13))
-                        .foregroundColor(Color(hex: 0x3D7EFF))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                case .processing:
-                    Text("Processing...")
-                        .font(.system(size: 13))
-                        .foregroundColor(Color(hex: 0x6BA3FF))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                case .ready:
-                    // Two Texts, not `Text(preview ?? "...")`: a `??` turns the fallback
-                    // into a plain String, which Text prints without looking it up.
-                    // The preview is the user's own words, so it is shown verbatim.
-                    (context.state.transcriptionPreview.map { Text(verbatim: $0) } ?? Text("Transcription ready"))
-                        .font(.system(size: 13))
-                        .foregroundColor(Color(hex: 0x22C55E))
-                        .lineLimit(1)
-                case .failed:
-                    Text("Error")
-                        .font(.system(size: 13))
-                        .foregroundColor(Color(hex: 0xEF4444))
+                        .foregroundColor(ink.opacity(0.7))
+                        .lineLimit(2)
                 }
             }
+            .accessibilityElement(children: .combine)
 
-            Spacer()
+            Spacer(minLength: 0)
 
-            // Action buttons
-            switch context.state.phase {
+            switch state.phase {
             case .standby:
                 HStack(spacing: 8) {
-                    Button(intent: StopStandbyIntent()) {
-                        Image(systemName: "power")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundColor(.white.opacity(0.7))
-                            .frame(width: 36, height: 36)
-                            .background(Color.white.opacity(0.1))
-                            .clipShape(Circle())
-                    }
-                    .buttonStyle(.plain)
-                    // Force unwrap is safe: compile-time constant deep link, always well-formed.
-                    // swiftlint:disable:next force_unwrapping
-                    Link(destination: URL(string: "ouispr://dictate")!) {
-                        Image(systemName: "mic.fill")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundColor(.white)
-                            .frame(width: 36, height: 36)
-                            .background(Color(hex: 0x3D7EFF))
-                            .clipShape(Circle())
-                    }
+                    LiveInkPowerButton(ink: ink, diameter: 36)
+                    LiveInkMicButton(ink: ink, onInk: LiveInk.onInk(colorScheme), diameter: 36)
                 }
             case .recording:
-                // Force unwrap is safe: compile-time constant deep link, always well-formed.
-                // swiftlint:disable:next force_unwrapping
-                Link(destination: URL(string: "ouispr://stop")!) {
-                    Image(systemName: "stop.fill")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundColor(.white)
-                        .frame(width: 36, height: 36)
-                        .background(Color(hex: 0xEF4444))
-                        .clipShape(Circle())
+                HStack(spacing: 10) {
+                    if let startDate = state.recordingStartDate {
+                        LiveInkTimer(start: startDate, ink: ink, size: 16, width: 48)
+                    }
+                    LiveInkStopButton(ink: ink, onInk: LiveInk.onInk(colorScheme), diameter: 36)
                 }
-            default:
+            case .transcribing, .processing, .ready, .failed:
                 EmptyView()
             }
         }
-        .padding(16)
-        .background(Color(hex: 0x0A1628))
-        }
-    }
-
-    // MARK: - Helpers
-
-    /// Normalize waveform levels to the requested count.
-    /// Downsamples by averaging groups if input has more values.
-    /// Pads with default values if input has fewer.
-    private func normalizedLevels(_ levels: [Float], count: Int) -> [Float] {
-        guard !levels.isEmpty else {
-            // Default levels matching logo proportions
-            return count == 3
-                ? [0.43, 1.0, 0.64]
-                : Array(repeating: 0.3, count: count)
-        }
-
-        if levels.count == count {
-            return levels
-        }
-
-        if levels.count > count {
-            // Downsample: average groups
-            let groupSize = levels.count / count
-            return (0..<count).map { i in
-                let start = i * groupSize
-                let end = min(start + groupSize, levels.count)
-                let slice = levels[start..<end]
-                return slice.reduce(0, +) / Float(slice.count)
-            }
-        }
-
-        // Pad with last value or 0.3
-        var result = levels
-        let pad = levels.last ?? 0.3
-        while result.count < count {
-            result.append(pad)
-        }
-        return result
+        .padding(14)
+        // The system's own Lock Screen background (no tint), and its dismiss control in
+        // the same ink as the rest.
+        .activityBackgroundTint(nil)
+        .activitySystemActionForegroundColor(ink)
     }
 }
 
 // MARK: - Voice note ring (#620)
 
-/// Colours of the ring, from the brand kit.
+/// Colours of the ring, from the brand kit. A pending segment is the surface's ink,
+/// faint: light on the island, dark on a light Lock Screen (lot 1.12).
 private enum RingColor {
-    static let pending = Color.white.opacity(0.35)
-    static let ready = Color(hex: 0x22C55E)
-    static let failed = Color(hex: 0xEF4444)
+    static let ready = Color.ouisprSuccess
+    static let failed = Color.ouisprRecording
 
-    static func of(_ segment: VoiceNoteSegment) -> Color {
+    static func of(_ segment: VoiceNoteSegment, ink: Color) -> Color {
         switch segment {
-        case .pending: return pending
+        case .pending: return ink.opacity(0.35)
         case .ready: return ready
         case .failed: return failed
         }
@@ -532,6 +322,8 @@ private struct VoiceNoteRing: View {
     let diameter: CGFloat
     let lineWidth: CGFloat
     let countSize: CGFloat
+    /// The surface's ink, for the pending segments and the count.
+    let ink: Color
 
     @Environment(\.isLuminanceReduced) private var isLuminanceReduced
 
@@ -544,13 +336,13 @@ private struct VoiceNoteRing: View {
                 Circle()
                     .trim(from: Double(index) / Double(count) + gap / 2,
                           to: Double(index + 1) / Double(count) - gap / 2)
-                    .stroke(RingColor.of(segment), style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                    .stroke(RingColor.of(segment, ink: ink), style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                     .rotationEffect(.degrees(-90))
             }
             if note.readyCount > 0 {
                 Text(verbatim: "\(note.readyCount)")
                     .font(.system(size: countSize, weight: .bold, design: .rounded))
-                    .foregroundColor(.white)
+                    .foregroundColor(ink)
                     .monospacedDigit()
                     .contentTransition(.numericText())
             }
@@ -592,7 +384,7 @@ private struct VoiceNoteCompactTrailing: View {
                 VoiceNoteReceivedGlyph(diameter: 17, label: note.receivedLine)
                     .transition(.move(edge: .top).combined(with: .opacity))
             } else {
-                VoiceNoteRing(note: note, diameter: 17, lineWidth: 2.2, countSize: 9)
+                VoiceNoteRing(note: note, diameter: 17, lineWidth: 2.2, countSize: 9, ink: LiveInk.island)
                     .transition(.opacity)
             }
         }
@@ -630,19 +422,20 @@ private struct VoiceNoteLine: View {
     let note: VoiceNoteActivityContent
     let showsRing: Bool
     let fontSize: CGFloat
+    let ink: Color
 
     var body: some View {
         // Centred in the expanded bottom region (device test, 2026-10-01): left-aligned
         // under the logo and the buttons, it read as belonging to neither.
         HStack(spacing: 8) {
             if showsRing {
-                VoiceNoteRing(note: note, diameter: 18, lineWidth: 2.5, countSize: 9)
+                VoiceNoteRing(note: note, diameter: 18, lineWidth: 2.5, countSize: 9, ink: ink)
             }
             // Localised by OuisprApp (`VoiceNoteCopy`), printed as is.
             if let line = note.statusLine ?? note.receivedLine {
                 Text(verbatim: line)
                     .font(.system(size: fontSize, weight: .semibold))
-                    .foregroundColor(.white.opacity(0.9))
+                    .foregroundColor(ink.opacity(0.9))
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
@@ -652,31 +445,36 @@ private struct VoiceNoteLine: View {
 }
 
 /// The Lock Screen and the banner of an iPhone without a Dynamic Island: the same
-/// design, logo, line, ring (decision 12).
+/// design, logo, line, ring (decision 12). Since lot 1.12 on the system's own
+/// background, in the ink of its light or dark appearance, like the dictation banner.
 private struct VoiceNoteLockScreen: View {
     let note: VoiceNoteActivityContent
 
+    @Environment(\.colorScheme) private var colorScheme
+
     var body: some View {
+        let ink = LiveInk.ink(colorScheme)
         HStack(spacing: 12) {
-            MiniLogoBars(levels: [0.43, 1.0, 0.64], animated: false)
+            MiniLogoBars(levels: [0.43, 1.0, 0.64], animated: false, sideColor: ink)
                 .frame(width: 28, height: 20)
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: "Ouispr")
                     .font(.system(size: 15, weight: .semibold))
-                    .foregroundColor(.white)
+                    .foregroundColor(ink)
                 // Localised by OuisprApp (`VoiceNoteCopy`), printed as is.
                 if let line = note.statusLine ?? note.receivedLine {
                     Text(verbatim: line)
                         .font(.system(size: 13))
-                        .foregroundColor(.white.opacity(0.8))
+                        .foregroundColor(ink.opacity(0.8))
                         .lineLimit(2)
                 }
             }
             Spacer()
-            VoiceNoteRing(note: note, diameter: 40, lineWidth: 4.5, countSize: 16)
+            VoiceNoteRing(note: note, diameter: 40, lineWidth: 4.5, countSize: 16, ink: ink)
         }
-        .padding(16)
-        .background(Color(hex: 0x0A1628))
+        .padding(14)
+        .activityBackgroundTint(nil)
+        .activitySystemActionForegroundColor(ink)
     }
 }
 
@@ -686,10 +484,8 @@ private struct VoiceNoteLockScreen: View {
 /// Matches brand proportions: left=43%, center=100% (gradient), right=64%.
 ///
 /// WHY not reusing OuisprLogo from OuisprCore:
-/// OuisprLogo reads @Environment(\.colorScheme) to gray its side bars in light
-/// mode, while the Live Activity always sits on a dark surface. This view also
-/// animates its bars with audio levels and boosts side-bar opacity in tiny frames,
-/// which the static logo has no reason to do.
+/// It now only stands for the voice notes (#620), and boosts side-bar opacity in tiny
+/// frames, which the static logo has no reason to do.
 ///
 /// WHY the widths come from OuisprLogoGeometry (#636):
 /// it is the app icon's own ratio table, shared with OuisprLogo, so the bars here
@@ -699,6 +495,8 @@ private struct VoiceNoteLockScreen: View {
 struct MiniLogoBars: View {
     let levels: [Float]
     let animated: Bool
+    /// The side bars' colour: white on the island, the ink on a light Lock Screen.
+    var sideColor: Color = .white
 
     var body: some View {
         GeometryReader { geo in
@@ -717,7 +515,7 @@ struct MiniLogoBars: View {
                         // Center bar: brand gradient
                         RoundedRectangle(cornerRadius: barWidth / 2)
                             .fill(LinearGradient(
-                                colors: [Color(hex: 0x6BA3FF), Color(hex: 0x2563EB)],
+                                colors: [.ouisprGradientStart, .ouisprGradientEnd],
                                 startPoint: .top, endPoint: .bottom
                             ))
                             .frame(width: barWidth, height: max(2, height))
@@ -727,7 +525,7 @@ struct MiniLogoBars: View {
                             ? (isSmall ? 0.60 : 0.45)
                             : (isSmall ? 0.80 : 0.65)
                         RoundedRectangle(cornerRadius: barWidth / 2)
-                            .fill(Color.white.opacity(opacity))
+                            .fill(sideColor.opacity(opacity))
                             .frame(width: barWidth, height: max(2, height))
                     }
                 }
@@ -735,51 +533,5 @@ struct MiniLogoBars: View {
             .frame(width: geo.size.width, height: geo.size.height, alignment: .center)
             .animation(animated ? .easeInOut(duration: 0.3) : nil, value: levels)
         }
-    }
-}
-
-// MARK: - Waveform Bars (Expanded View)
-
-/// 5-bar waveform for the expanded Dynamic Island view.
-struct WaveformBars: View {
-    let levels: [Float]
-
-    var body: some View {
-        GeometryReader { geo in
-            let barWidth: CGFloat = 6
-            let spacing: CGFloat = 4  // Fixed tight spacing
-
-            HStack(spacing: spacing) {
-                ForEach(0..<min(levels.count, 5), id: \.self) { index in
-                    let height = max(4, CGFloat(levels[index]) * geo.size.height)
-
-                    RoundedRectangle(cornerRadius: barWidth / 2)
-                        .fill(LinearGradient(
-                            colors: [Color(hex: 0x6BA3FF), Color(hex: 0x3D7EFF)],
-                            startPoint: .top, endPoint: .bottom
-                        ))
-                        .frame(width: barWidth, height: height)
-                }
-            }
-            .frame(width: geo.size.width, height: geo.size.height, alignment: .center)
-            .animation(.easeInOut(duration: 0.3), value: levels)
-        }
-    }
-}
-
-// MARK: - Color Extension (Widget-local)
-
-/// WHY duplicate Color(hex:) here instead of importing from OuisprCore:
-/// Widget extensions have a separate compilation context. While OuisprCore
-/// is linked, keeping this tiny extension local avoids any import ordering
-/// issues with SwiftUI in widget builds.
-private extension Color {
-    init(hex: UInt, opacity: Double = 1.0) {
-        self.init(
-            red: Double((hex >> 16) & 0xFF) / 255.0,
-            green: Double((hex >> 8) & 0xFF) / 255.0,
-            blue: Double(hex & 0xFF) / 255.0,
-            opacity: opacity
-        )
     }
 }

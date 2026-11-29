@@ -179,6 +179,7 @@
 		AA0000F3 /* SoundSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1000F3 /* SoundSettingsView.swift */; };
 		AA0000F4 /* Sounds in Resources */ = {isa = PBXBuildFile; fileRef = AA1000F4 /* Sounds */; };
 		AA0000F5 /* LiveActivityManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1000F5 /* LiveActivityManager.swift */; };
+		DD0001A1 /* LiveActivityDemo.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD0001A2 /* LiveActivityDemo.swift */; };
 		AA00P201 /* PolishAvailability.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA10P201 /* PolishAvailability.swift */; };
 		AA00P203 /* PolishCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA10P203 /* PolishCoordinator.swift */; };
 		AA00P204 /* PolishMetricsRing.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA10P204 /* PolishMetricsRing.swift */; };
@@ -190,6 +191,7 @@
 		AA000P20 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = AA100P20 /* PrivacyInfo.xcprivacy */; };
 		BB000001 /* OuisprWidgetBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB100001 /* OuisprWidgetBundle.swift */; };
 		BB000002 /* OuisprLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB100002 /* OuisprLiveActivity.swift */; };
+		BB000007 /* LiveActivityInk.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB100007 /* LiveActivityInk.swift */; };
 		BB000003 /* StopStandbyIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB100005 /* StopStandbyIntent.swift */; };
 		BB000004 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = BB100006 /* Localizable.xcstrings */; };
 		BB000010 /* OuisprCore in Frameworks */ = {isa = PBXBuildFile; productRef = BB900010 /* OuisprCore */; };
@@ -438,6 +440,7 @@
 		AA1000F3 /* SoundSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundSettingsView.swift; sourceTree = "<group>"; };
 		AA1000F4 /* Sounds */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Sounds; path = Ouispr/Sounds; sourceTree = SOURCE_ROOT; };
 		AA1000F5 /* LiveActivityManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveActivityManager.swift; sourceTree = "<group>"; };
+		DD0001A2 /* LiveActivityDemo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveActivityDemo.swift; sourceTree = "<group>"; };
 		AA10P201 /* PolishAvailability.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PolishAvailability.swift; sourceTree = "<group>"; };
 		AA10P203 /* PolishCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PolishCoordinator.swift; sourceTree = "<group>"; };
 		AA10P204 /* PolishMetricsRing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PolishMetricsRing.swift; sourceTree = "<group>"; };
@@ -477,6 +480,7 @@
 		AA200002 /* OuisprKeyboard.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = OuisprKeyboard.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		BB100001 /* OuisprWidgetBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OuisprWidgetBundle.swift; sourceTree = "<group>"; };
 		BB100002 /* OuisprLiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OuisprLiveActivity.swift; sourceTree = "<group>"; };
+		BB100007 /* LiveActivityInk.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveActivityInk.swift; sourceTree = "<group>"; };
 		BB100003 /* OuisprWidgets.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = OuisprWidgets.entitlements; sourceTree = "<group>"; };
 		BB100004 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		BB100005 /* StopStandbyIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StopStandbyIntent.swift; sourceTree = "<group>"; };
@@ -609,6 +613,7 @@
 				AA100380 /* DictationCoordinator+WarmEngineTimeout.swift */,
 				AA100851 /* DictationCoordinator+StageWatchdog.swift */,
 				AA1000F5 /* LiveActivityManager.swift */,
+				DD0001A2 /* LiveActivityDemo.swift */,
 				SS400001 /* Subscription */,
 				AA400007 /* Audio */,
 				AA40000B /* Onboarding */,
@@ -940,6 +945,7 @@
 			children = (
 				BB100001 /* OuisprWidgetBundle.swift */,
 				BB100002 /* OuisprLiveActivity.swift */,
+				BB100007 /* LiveActivityInk.swift */,
 				BB100005 /* StopStandbyIntent.swift */,
 				BB100006 /* Localizable.xcstrings */,
 				BB100003 /* OuisprWidgets.entitlements */,
@@ -1377,6 +1383,7 @@
 				AA000380 /* DictationCoordinator+WarmEngineTimeout.swift in Sources */,
 				AA000851 /* DictationCoordinator+StageWatchdog.swift in Sources */,
 				AA0000F5 /* LiveActivityManager.swift in Sources */,
+				DD0001A1 /* LiveActivityDemo.swift in Sources */,
 				AA00P201 /* PolishAvailability.swift in Sources */,
 				AA00P203 /* PolishCoordinator.swift in Sources */,
 				AA00P204 /* PolishMetricsRing.swift in Sources */,
@@ -1565,6 +1572,7 @@
 			files = (
 				BB000001 /* OuisprWidgetBundle.swift in Sources */,
 				BB000002 /* OuisprLiveActivity.swift in Sources */,
+				BB000007 /* LiveActivityInk.swift in Sources */,
 				BB000003 /* StopStandbyIntent.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

@@ -71,7 +71,7 @@ Captures are in [`docs/agents/screens/`](../../../../docs/agents/screens/), one 
 | `kbd.vocabulary-added` | The same pill for 1.5 s after the tap: « Ajouté ✓ » in accent (id `kbd.vocabulary.added`); a tap undoes the add | tap-id kbd.vocabulary.add, screenshot within 1.5 s | vocabulary.keyboard-add | à faire |
 | `sys.settings.full-access` | iOS Réglages → Claviers → Ouispr, « Autoriser l'accès complet » on | full-access | dictation.keyboard | [oui](../../../../docs/agents/screens/sys.settings.full-access.png) |
 | `share.voice-note` | Share extension sheet | Partager → Ouispr from a messaging app | voice-notes | non |
-| `widget.live-activity` | Live Activity in the Dynamic Island | leave Ouispr with standby on (not reproduced) | live-activity | non |
+| `widget.live-activity` | Live Activity in the Dynamic Island and on the Lock Screen: the ink character per phase (eyes, wave and timer, crest, laughing eyes), its state word expanded, ink buttons (lot 1.12) | DEBUG `OUISPR_LA_DEMO=<phase>` launch, then Home / long-press the island / lock (see live-activity.md) | live-activity | non (captures of lot 1.12 kept outside the repo) |
 
 46 of 55 screens captured. Each « non » is explained in the Gotchas of the feature it belongs to: a model download, a recording of the Mac's microphone, Apple Intelligence, StoreKit or a messaging app.
 

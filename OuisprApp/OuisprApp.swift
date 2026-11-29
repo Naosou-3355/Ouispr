@@ -290,6 +290,10 @@ struct OuisprApp: App {
         // keeps showing stale data for up to 8 hours. Cleaning up here ensures
         // a fresh start.
         LiveActivityManager.shared.cleanupStaleActivities()
+        #if DEBUG
+        // Simulator captures of the Live Activity (lot 1.12); off unless asked for.
+        LiveActivityDemo.runIfRequested()
+        #endif
 
         // On an ordinary launch the App Group work runs here, in `init`, as it always did.
         // Before the first unlock it waits for `catchUpOnProtectedData` (#868).

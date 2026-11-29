@@ -1,9 +1,66 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "Done" : {
-      "comment" : "Dynamic Island, compact pill: the dictation finished and its text was inserted. Shown for about a second; keep it short, the pill grows with the text (#664).",
+    "Dictate" : {
+      "comment" : "VoiceOver name of the Live Activity's dictate button, the logo's bars in an ink disc, shown in standby (lot 1.12).",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dictate"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dicter"
+          }
+        }
+      }
+    },
+    "Error" : {
+      "comment" : "Live Activity, expanded Dynamic Island and Lock Screen, next to the muted character: the dictation failed (lot 1.12). One line; keep it short.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Failed · try again"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Échec · réessayez"
+          }
+        }
+      }
+    },
+    "Failed" : {
+      "comment" : "Dynamic Island, compact pill, right of the camera: the dictation failed (lot 1.12). One word; the pill grows with its text.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Failed"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Échec"
+          }
+        }
+      }
+    },
+    "On" : {
+      "comment" : "Live Activity, expanded Dynamic Island and Lock Screen, next to the character: Ouispr standby is on, ready to dictate (lot 1.12). Also the VoiceOver name of the compact and minimal character. Keep it short.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ready"
+          }
+        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -12,31 +69,15 @@
         }
       }
     },
-    "Error" : {
-      "comment" : "Live Activity, expanded Dynamic Island and Lock Screen: the dictation failed (#664).",
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Erreur"
-          }
-        }
-      }
-    },
-    "On" : {
-      "comment" : "Live Activity, compact pill, expanded Dynamic Island and Lock Screen: Ouispr standby is on, ready to record. Keep it short, the pill grows with the text (#664).",
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Actif"
-          }
-        }
-      }
-    },
     "Paused" : {
       "comment" : "Live Activity, expanded Dynamic Island and Lock Screen: Ouispr standby is paused by a phone call or another app taking the audio, and comes back when it ends (#353). Keep it short.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paused"
+          }
+        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -46,41 +87,48 @@
       }
     },
     "Processing..." : {
-      "comment" : "Live Activity, expanded Dynamic Island and Lock Screen: the Smart mode runs on the transcript (#267, #664). Translations end on the single ellipsis character (…), which never splits across two lines.",
+      "comment" : "Live Activity, expanded Dynamic Island and Lock Screen, next to the character's crest: the Smart mode writes the text from the transcript (#267, lot 1.12). Translations end on the single ellipsis character (…), which never splits across two lines.",
       "localizations" : {
-        "fr" : {
+        "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Traitement…"
+            "value" : "Writing…"
           }
-        }
-      }
-    },
-    "Rec" : {
-      "comment" : "Dynamic Island, compact pill: recording in progress. An abbreviation; keep it short, the pill grows with the text (#664).",
-      "localizations" : {
+        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Enr."
+            "value" : "Je rédige…"
           }
         }
       }
     },
     "Recording..." : {
-      "comment" : "Live Activity, expanded Dynamic Island: recording in progress (#664). Translations end on the single ellipsis character (…), which never splits across two lines.",
+      "comment" : "Live Activity, expanded Dynamic Island and Lock Screen, next to the character's wave: recording in progress (lot 1.12). One line; keep it short.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Listening"
+          }
+        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Enregistrement…"
+            "value" : "J'écoute"
           }
         }
       }
     },
     "Stop Standby" : {
-      "comment" : "Title of the Live Activity intent behind the power button: turns Ouispr standby off (#664).",
+      "comment" : "Title of the Live Activity intent behind the power button, and that button's VoiceOver name: turns Ouispr standby off (#664, lot 1.12).",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop Standby"
+          }
+        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -89,24 +137,53 @@
         }
       }
     },
-    "Transcribing..." : {
-      "comment" : "Live Activity, expanded Dynamic Island and Lock Screen: the recording is being transcribed (#664). Translations end on the single ellipsis character (…), which never splits across two lines.",
+    "Stop dictation" : {
+      "comment" : "VoiceOver name of the Live Activity's stop button, a square in an ink disc, shown while recording (lot 1.12).",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop dictation"
+          }
+        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Transcription…"
+            "value" : "Arrêter la dictée"
+          }
+        }
+      }
+    },
+    "Transcribing..." : {
+      "comment" : "Live Activity, expanded Dynamic Island and Lock Screen, next to the character's crest: the recording is being transcribed (lot 1.12). Translations end on the single ellipsis character (…), which never splits across two lines.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transcribing…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Je transcris…"
           }
         }
       }
     },
     "Transcription ready" : {
-      "comment" : "Live Activity, expanded Dynamic Island and Lock Screen: the transcription is done. On the Lock Screen it is replaced by the text itself when there is one (#664).",
+      "comment" : "Live Activity, expanded Dynamic Island and Lock Screen, next to the laughing eyes: the text is written. The text itself follows on the line below when there is one (lot 1.12).",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Done"
+          }
+        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Transcription prête"
+            "value" : "C'est écrit"
           }
         }
       }
@@ -114,6 +191,12 @@
     "Turn off Ouispr standby mode" : {
       "comment" : "Description of the Live Activity intent behind the power button (#664).",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn off Ouispr standby mode"
+          }
+        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
