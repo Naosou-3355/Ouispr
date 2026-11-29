@@ -130,8 +130,7 @@ struct HomeModeTile: View {
                     .opacity(grown ? 1 : 0)
             }
             .clipShape(shape)
-            .offset(x: min(max(buttonFrame.midX - width / 2, 0), max(containerSize.width - width, 0)),
-                y: buttonFrame.maxY - height)
+            .offset(x: tileX(width: width), y: buttonFrame.maxY - height)
             .opacity(reduceMotion && !expanded ? 0 : 1)
             // VoiceOver: the tile is a modal of its own, entered on its first row, left
             // by the escape gesture.
@@ -150,6 +149,11 @@ struct HomeModeTile: View {
     private var tileWidth: CGFloat {
         let wanted: CGFloat = dynamicTypeSize.isAccessibilitySize ? 340 : 260
         return min(wanted, containerSize.width)
+    }
+
+    /// The tile's leading edge: centred on the button, kept inside the content area.
+    private func tileX(width: CGFloat) -> CGFloat {
+        min(max(buttonFrame.midX - width / 2, 0), max(containerSize.width - width, 0))
     }
 
     /// The room above the button's foot, down to it.
