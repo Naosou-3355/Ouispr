@@ -379,6 +379,29 @@ struct OuisprApp: App {
             ))
         }
         refreshOnboardingFlag()
+        // The history file may have been unreadable at a boot launch: read it now, before
+        // anything appends, so the full history is never written over (lot 1.0).
+        TranscriptionHistoryStore.shared.reloadIfUnread()
+        Self.runPendingImport(trigger: trigger)
+    }
+
+    /// Merge the Beta's history and collection if the Mac dropped them in the App Group
+    /// (`PendingImport`, `scripts/import-beta-history.sh`). Runs once per folder.
+    private static func runPendingImport(trigger: String) {
+        guard let result = PendingImport.runIfPresent(
+            containerURL: AppGroup.containerURL,
+            history: .shared,
+            samples: .shared
+        ) else { return }
+        let details: String
+        switch result {
+        case .success(let outcome):
+            details = "trigger=\(trigger) history=\(outcome.historyAdded) samples=\(outcome.samplesAdded)"
+        case .failure(let failure):
+            details = "trigger=\(trigger) failed=\(failure)"
+        }
+        PersistentLog.log(.diagnosticProbe(component: "PendingImport", instanceID: "0",
+                                           action: "ran", details: details))
     }
 
     /// Read the onboarding flag from the App Group again: from the file when this

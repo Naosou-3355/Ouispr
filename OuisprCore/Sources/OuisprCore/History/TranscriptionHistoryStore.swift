@@ -79,7 +79,7 @@ public final class TranscriptionHistoryStore: ObservableObject {
     /// question the writer already knows the answer to.
     @Published public private(set) var records: [TranscriptionRecord]
 
-    static let fileName = "transcription_history.json"
+    nonisolated static let fileName = "transcription_history.json"
 
     /// Where the records live, or nil when the App Group container is unreachable —
     /// which on device means the entitlement is broken and nothing else works either.
@@ -91,6 +91,12 @@ public final class TranscriptionHistoryStore: ObservableObject {
     }
 
     private let fileURL: URL?
+
+    /// Whether `records` reflects the file. False while the file exists but cannot be
+    /// read — before the first unlock after a boot, App Group files are still
+    /// encrypted — and then nothing is written, so an empty in-memory list can never
+    /// replace a full history on disk. Every mutation retries the load first.
+    private var isLoaded: Bool
 
     /// Whether the user may store new dictations, read when `append` is called
     /// rather than captured once: an entitlement can lapse while the process lives.
@@ -108,7 +114,37 @@ public final class TranscriptionHistoryStore: ObservableObject {
          isEntitled: @escaping () -> Bool = { HistoryAvailability.isEntitled }) {
         self.fileURL = fileURL
         self.isEntitled = isEntitled
-        self.records = Self.read(from: fileURL)
+        let loaded = Self.load(from: fileURL)
+        self.records = loaded ?? []
+        self.isLoaded = loaded != nil
+    }
+
+    /// Load the file if it could not be read at launch. Records added in memory since
+    /// are newer than anything on disk, so they stay in front.
+    public func reloadIfUnread() {
+        guard !isLoaded, let loaded = Self.load(from: fileURL) else { return }
+        let onDisk = Set(loaded.map(\.id))
+        records = records.filter { !onDisk.contains($0.id) } + loaded
+        isLoaded = true
+        if records.count != loaded.count { persist() }
+    }
+
+    /// Add records from another install (the Beta's history), never changing or
+    /// removing one already here. Duplicates — same id, or same second and same
+    /// text — are skipped, so importing the same file twice adds nothing.
+    ///
+    /// Ungated, unlike `append`: this is the user's own data coming back, not a new
+    /// dictation. Returns how many were added, or nil when the history on disk could
+    /// not be read yet (nothing is written then; try again later).
+    @discardableResult
+    public func importRecords(_ incoming: [TranscriptionRecord]) -> Int? {
+        reloadIfUnread()
+        guard isLoaded else { return nil }
+        let merged = HistoryMerge.merge(existing: records, incoming: incoming)
+        guard merged.added > 0 else { return 0 }
+        records = merged.records
+        persist()
+        return merged.added
     }
 
     // MARK: - Reading
@@ -133,6 +169,7 @@ public final class TranscriptionHistoryStore: ObservableObject {
         guard !record.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return nil
         }
+        reloadIfUnread()
         records.insert(record, at: 0)
         persist()
         return record
@@ -153,6 +190,7 @@ public final class TranscriptionHistoryStore: ObservableObject {
     /// standing where the polished text belongs, which serves nobody.
     public func updateText(id: UUID, to newText: String) {
         guard !newText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        reloadIfUnread()
         guard let index = records.firstIndex(where: { $0.id == id }) else { return }
         guard records[index].text != newText else { return }
         records[index] = records[index].withText(newText)
@@ -164,6 +202,7 @@ public final class TranscriptionHistoryStore: ObservableObject {
     /// already on disk. A record that has gone in between is left alone.
     public func updateSummary(id: UUID, to summary: String, modeIdentifier: String) {
         guard !summary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        reloadIfUnread()
         guard let index = records.firstIndex(where: { $0.id == id }) else { return }
         records[index] = records[index].withSummary(summary, modeIdentifier: modeIdentifier)
         persist()
@@ -172,6 +211,7 @@ public final class TranscriptionHistoryStore: ObservableObject {
     /// Mark a voice note's result as opened (#620). Ungated for `updateText`'s reason.
     /// Only the first opening is recorded.
     public func markOpened(id: UUID, at date: Date = Date()) {
+        reloadIfUnread()
         guard let index = records.firstIndex(where: { $0.id == id }),
               records[index].openedAt == nil else { return }
         records[index] = records[index].withOpened(at: date)
@@ -196,6 +236,7 @@ public final class TranscriptionHistoryStore: ObservableObject {
     }
 
     public func delete(id: UUID) {
+        reloadIfUnread()
         let remaining = records.filter { $0.id != id }
         guard remaining.count != records.count else { return }
         records = remaining
@@ -204,6 +245,7 @@ public final class TranscriptionHistoryStore: ObservableObject {
 
     /// Delete by row offsets, for `List`'s own swipe-to-delete.
     public func delete(atOffsets offsets: IndexSet) {
+        // No reload here: the offsets index the list the user is looking at.
         guard !offsets.isEmpty else { return }
         records.remove(atOffsets: offsets)
         persist()
@@ -211,6 +253,7 @@ public final class TranscriptionHistoryStore: ObservableObject {
 
     /// Empty the history. The destructive Settings row (brief decision 3).
     public func clear() {
+        reloadIfUnread()
         guard !records.isEmpty else { return }
         records = []
         persist()
@@ -219,11 +262,20 @@ public final class TranscriptionHistoryStore: ObservableObject {
     // MARK: - Disk
 
     private func persist() {
+        guard isLoaded else { return }
         Self.write(records, to: fileURL)
     }
 
     static func read(from url: URL?) -> [TranscriptionRecord] {
-        guard let url, let data = try? Data(contentsOf: url) else { return [] }
+        load(from: url) ?? []
+    }
+
+    /// The records on disk; `[]` when there is no file yet; nil when the file exists
+    /// but cannot be read now (still encrypted before the first unlock).
+    static func load(from url: URL?) -> [TranscriptionRecord]? {
+        guard let url else { return [] }
+        guard FileManager.default.fileExists(atPath: url.path) else { return [] }
+        guard let data = try? Data(contentsOf: url) else { return nil }
         if let records = try? decoder.decode([TranscriptionRecord].self, from: data) {
             return records
         }

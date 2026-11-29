@@ -130,6 +130,40 @@ public final class DictationSampleStore: @unchecked Sendable {
         }
     }
 
+    // MARK: - Import
+
+    /// Copy in the samples of another install's collection (`source` holds
+    /// `<uuid>/sample.json` and `<uuid>/audio.wav`). A sample whose id is already here,
+    /// or whose metadata does not decode, is skipped; nothing here is replaced or
+    /// removed, and `source` is left as it was. Returns how many were added.
+    public func importSamples(from source: URL) -> Int {
+        queue.sync {
+            guard let rootURL,
+                  let folders = try? fileManager.contentsOfDirectory(at: source, includingPropertiesForKeys: nil)
+            else { return 0 }
+            try? fileManager.createDirectory(at: rootURL, withIntermediateDirectories: true)
+            var added = 0
+            for folder in folders {
+                guard let id = UUID(uuidString: folder.lastPathComponent),
+                      let destination = folderURL(for: id),
+                      !fileManager.fileExists(atPath: destination.path),
+                      let data = try? Data(contentsOf: folder.appendingPathComponent(DictationSample.metadataFileName)),
+                      let sample = try? Self.decoder.decode(DictationSample.self, from: data),
+                      sample.id == id
+                else { continue }
+                do {
+                    try fileManager.copyItem(at: folder, to: destination)
+                    added += 1
+                } catch {
+                    // The destination did not exist before this copy, so whatever a
+                    // failed copy left there is only its own partial output.
+                    try? fileManager.removeItem(at: destination)
+                }
+            }
+            return added
+        }
+    }
+
     // MARK: - Reading
 
     /// Every sample on disk, newest first. Waits for pending writes.
