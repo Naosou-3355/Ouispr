@@ -214,6 +214,15 @@ final internal class GiellaKeyboardView: UIView,
         collectionView.register(KeyCell.self, forCellWithReuseIdentifier: reuseIdentifier)
         collectionView.isUserInteractionEnabled = false
         collectionView.isScrollEnabled = false
+        // The grid never scrolls, yet iOS 26+ draws its scroll edge effect along the top:
+        // a soft blur under the toolbar band that smears the first key row (lot 1.13).
+        // Same fix as the long-press popup (#884).
+        if #available(iOS 26.0, *) {
+            collectionView.topEdgeEffect.isHidden = true
+            collectionView.bottomEdgeEffect.isHidden = true
+            collectionView.leftEdgeEffect.isHidden = true
+            collectionView.rightEdgeEffect.isHidden = true
+        }
 
         addSubview(collectionView)
         collectionView.topAnchor.constraint(equalTo: topAnchor).enable()

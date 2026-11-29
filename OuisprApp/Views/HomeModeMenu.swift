@@ -1,6 +1,7 @@
 // OuisprApp/Views/HomeModeMenu.swift
 // Home's mode button: the mode's name under the character, « Normal ⌄ », in a bold
-// whisper of ink, opening the system menu.
+// whisper of ink. On iOS 26 it stretches up into the mode tile; below, it opens the
+// system menu.
 import SwiftUI
 import OuisprCore
 
@@ -28,6 +29,13 @@ import OuisprCore
 /// only); each row keeps its name and two or three words, and the tick on the mode that
 /// runs.
 ///
+/// LOT 1.13, the tile (Alex, 29 Nov 2026, « Banc menu du mode vers le haut »: « que la
+/// tuile apparaisse vers le haut… tout conserver au sein de la même tuile »): on iOS 26 the
+/// button no longer opens the system menu. It grows upward into a glass tile holding the
+/// same rows (`HomeModeTile`). The system menu cannot be told to open upward: iOS places it
+/// below a button that sits mid-screen, and `menuOrder` only orders its items. Below iOS
+/// 26, which has no Liquid Glass, the system menu stays.
+///
 /// The menu: Normal, then the pinned modes, then the Ouispr Pro row for a non-subscriber —
 /// the keyboard fan's rows (`SmartModeHomePicker`) — then the default mode as a submenu.
 ///
@@ -42,11 +50,34 @@ struct HomeModeMenu: View {
     let defaultIdentifier: String?
     let onChoose: (SmartModeFanEntry) -> Void
     let onSetDefault: (SmartModeFanEntry) -> Void
-
-    /// Increase Contrast turns the whisper back into full ink.
-    @Environment(\.colorSchemeContrast) private var contrast
+    /// Whether the tile is open (iOS 26). Home draws the tile above everything else, from
+    /// this button's frame (`HomeModeTileAnchor`), so it can grow over the character.
+    @Binding var isTileOpen: Bool
 
     var body: some View {
+        if #available(iOS 26, *) {
+            tileButton
+        } else {
+            systemMenu
+        }
+    }
+
+    /// The button that opens the tile. While the tile is up, the tile carries this same
+    /// label at this same spot, so the button steps aside: hidden, and out of VoiceOver.
+    private var tileButton: some View {
+        Button {
+            isTileOpen = true
+        } label: {
+            HomeModeLabel(mode: mode, pointsUp: false)
+        }
+        .buttonStyle(GlassPressStyle(pressedScale: 1, pressedOpacity: 0.4))
+        .anchorPreference(key: HomeModeTileAnchor.self, value: .bounds) { $0 }
+        .opacity(isTileOpen ? 0 : 1)
+        .accessibilityHidden(isTileOpen)
+        .accessibilityIdentifier("home.mode")
+    }
+
+    private var systemMenu: some View {
         Menu {
             // No title (HIG, Pull-down buttons: a menu title only when it adds meaning —
             // the button already says what is chosen). When modes cannot run, the reason
@@ -76,39 +107,10 @@ struct HomeModeMenu: View {
                 }
             }
         } label: {
-            label
+            HomeModeLabel(mode: mode, pointsUp: false)
         }
         .menuOrder(.fixed)
         .accessibilityIdentifier("home.mode")
-    }
-
-    /// « Normal ⌄ »: the name in bold ink at 50 % and a thin chevron, no background.
-    ///
-    /// WHY 50 % passes: Apple asks 4.5:1 up to 17 pt but 3:1 for bold text (HIG,
-    /// Accessibility). Measured on the plain background: 3.4:1 light, 4.9:1 dark.
-    /// Increase Contrast gives full ink.
-    private var label: some View {
-        HStack(spacing: 5) {
-            Text(verbatim: HomeSmartModeCopy.name(of: mode))
-                .font(.subheadline.weight(.bold))
-                .foregroundStyle(Color.ouisprInk.opacity(contrast == .increased ? 1 : 0.5))
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-            Image(systemName: "chevron.down")
-                .font(.caption2.weight(.regular))
-                .imageScale(.small)
-                .foregroundStyle(Color.ouisprTextTertiary)
-        }
-        .padding(.horizontal, 10)
-        // Apple's 44 pt minimum touch target (HIG, Accessibility), with nothing drawn
-        // around it: the system menu label dims on press.
-        .frame(minHeight: 44)
-        .contentShape(Rectangle())
-        // On the label, not on the `Menu`: set there, VoiceOver read the button with no
-        // name at all (measured on iOS 26.3, 27 Nov 2026).
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text("Dictation mode"))
-        .accessibilityValue(Text(HomeSmartModeCopy.name(of: mode)))
     }
 
     private func row(_ entry: SmartModeFanEntry) -> some View {
@@ -133,26 +135,16 @@ struct HomeModeMenu: View {
     }
 
     private func subtitle(of entry: SmartModeFanEntry) -> String? {
-        let parts = [HomeSmartModeCopy.tagLabel(picker.tag(for: entry)), HomeSmartModeCopy.summary(of: entry)]
-            .compactMap { $0 }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        HomeSmartModeCopy.subtitle(of: entry, in: picker)
     }
 
-    /// The rows a default may be: the armable ones, without Ouispr Pro. Nil when there
-    /// is nothing to choose between, the same rule as Réglages.
     private var defaultChoices: [SmartModeFanEntry]? {
-        guard !picker.offersProUpgrade, picker.modesAreArmable else { return nil }
-        let entries = picker.entries.filter { $0 != .pro }
-        return entries.count > 1 ? entries : nil
+        HomeSmartModeCopy.defaultChoices(in: picker)
     }
 
     private func defaultSelection(in choices: [SmartModeFanEntry]) -> Binding<String> {
         Binding(
-            get: {
-                // A default since unpinned reads as Normal, as in Réglages.
-                let id = defaultIdentifier ?? SmartModeFanEntry.normal.id
-                return choices.contains { $0.id == id } ? id : SmartModeFanEntry.normal.id
-            },
+            get: { HomeSmartModeCopy.defaultEntry(defaultIdentifier, in: choices).id },
             set: { id in
                 guard let entry = choices.first(where: { $0.id == id }) else { return }
                 onSetDefault(entry)
@@ -161,10 +153,72 @@ struct HomeModeMenu: View {
     }
 }
 
+// MARK: - Label
+
+/// « Normal ⌄ »: the name in bold ink at 50 % and a thin chevron, no background. The
+/// tile ends with the same label, its chevron turned up, at the button's very spot.
+///
+/// WHY 50 % passes: Apple asks 4.5:1 up to 17 pt but 3:1 for bold text (HIG,
+/// Accessibility). Measured on the plain background: 3.4:1 light, 4.9:1 dark.
+/// Increase Contrast gives full ink.
+struct HomeModeLabel: View {
+    let mode: SmartMode?
+    /// Up while the tile is open: the chevron says which way it folds back.
+    let pointsUp: Bool
+
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Text(verbatim: HomeSmartModeCopy.name(of: mode))
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(Color.ouisprInk.opacity(contrast == .increased ? 1 : 0.5))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            Image(systemName: pointsUp ? "chevron.up" : "chevron.down")
+                .font(.caption2.weight(.regular))
+                .imageScale(.small)
+                .foregroundStyle(Color.ouisprTextTertiary)
+        }
+        .padding(.horizontal, 10)
+        // Apple's 44 pt minimum touch target (HIG, Accessibility), with nothing drawn
+        // around it: the label dims on press.
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
+        // On the label, not on the `Menu`: set there, VoiceOver read the button with no
+        // name at all (measured on iOS 26.3, 27 Nov 2026).
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("Dictation mode"))
+        .accessibilityValue(Text(HomeSmartModeCopy.name(of: mode)))
+    }
+}
+
 // MARK: - Copy
 
 /// The words the mode button, its menu and the mic's VoiceOver value share.
 enum HomeSmartModeCopy {
+
+    /// The line under a row's name: the tag first when there is one (« PRO », « Off »),
+    /// then what the mode does.
+    static func subtitle(of entry: SmartModeFanEntry, in picker: SmartModeHomePicker) -> String? {
+        let parts = [tagLabel(picker.tag(for: entry)), summary(of: entry)].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    /// The rows a default may be: the armable ones, without Ouispr Pro. Nil when there
+    /// is nothing to choose between, the same rule as Réglages.
+    static func defaultChoices(in picker: SmartModeHomePicker) -> [SmartModeFanEntry]? {
+        guard !picker.offersProUpgrade, picker.modesAreArmable else { return nil }
+        let entries = picker.entries.filter { $0 != .pro }
+        return entries.count > 1 ? entries : nil
+    }
+
+    /// The default's row, as the menu and the tile show it: the default since unpinned
+    /// reads as Normal, as in Réglages.
+    static func defaultEntry(_ identifier: String?, in choices: [SmartModeFanEntry]) -> SmartModeFanEntry {
+        let id = identifier ?? SmartModeFanEntry.normal.id
+        return choices.first { $0.id == id } ?? .normal
+    }
 
     /// A mode's name as Home and Réglages show it: « Rédigé », « Liste »,
     /// « Traduire → EN », or « Normal » for no mode (« Aucun » until lot 1.3: it named

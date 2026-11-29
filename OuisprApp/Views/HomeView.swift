@@ -64,6 +64,9 @@ struct HomeView: View {
     /// The default mode's identifier, as the menu's « Mode par défaut » says it.
     @State private var defaultModeID: String?
 
+    /// Whether the mode tile is up (iOS 26, `HomeModeTile`).
+    @State private var modeTileOpen = false
+
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -125,6 +128,23 @@ struct HomeView: View {
         // The system's margins (16 pt on most iPhones), not a value of Home's own.
         .scenePadding(.horizontal)
         .padding(.top, 8)
+        // The mode tile, above everything on Home, grown from the mode button's spot.
+        .overlayPreferenceValue(HomeModeTileAnchor.self) { anchor in
+            if #available(iOS 26, *), modeTileOpen, let anchor, let modePicker {
+                GeometryReader { proxy in
+                    HomeModeTile(
+                        picker: modePicker,
+                        mode: smartModeMic.effectiveMode,
+                        defaultIdentifier: defaultModeID,
+                        onChoose: choose,
+                        onSetDefault: setDefault,
+                        buttonFrame: proxy[anchor],
+                        containerSize: proxy.size,
+                        isPresented: $modeTileOpen
+                    )
+                }
+            }
+        }
         .background(OuisprBackdrop())
         // Home pushes nothing and has no title: an empty navigation bar would only
         // take 44 pt from the top of the app's single screen.
@@ -190,6 +210,8 @@ struct HomeView: View {
         // screen is in the background.
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { refreshSmartMode() }
+            // Back from another app, Home opens on the button, not on a tile left up.
+            if phase == .background { modeTileOpen = false }
         }
         // A reason that clears by itself (Apple Intelligence downloading, or busy) is
         // re-read every 30 s while Home is up: the menu builds its rows from the last
@@ -207,6 +229,8 @@ struct HomeView: View {
         // Back from a dictation: the mode has returned to its default
         // (`DictationCoordinator`).
         .onChange(of: coordinator.status) { _, status in
+            // A dictation started from elsewhere (the keyboard, a shortcut) folds the tile.
+            if status != .idle { modeTileOpen = false }
             guard status == .idle else { return }
             refreshSmartMode()
         }
@@ -340,7 +364,8 @@ struct HomeView: View {
                         mode: smartModeMic.effectiveMode,
                         defaultIdentifier: defaultModeID,
                         onChoose: choose,
-                        onSetDefault: setDefault
+                        onSetDefault: setDefault,
+                        isTileOpen: $modeTileOpen
                     )
                 } else {
                     Text("Tap the mic and speak.")
@@ -504,6 +529,9 @@ struct HomeView: View {
         smartModeMic = SmartModeHomeMic.current
         defaultModeID = SmartModeDefault.identifier
         modePicker = smartModeMic.isOffered ? SmartModeHomePicker.current() : nil
+        // The tile draws only while there is a picker: losing it must also drop the
+        // open flag, or the button would stay hidden and the tile reopen by itself.
+        if modePicker == nil { modeTileOpen = false }
     }
 
     /// A row of the menu: arm it (Normal disarms), or open the Pro window.

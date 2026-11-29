@@ -241,9 +241,8 @@ struct ToolbarView: View {
         // Push content down so the mic ring/glow doesn't get clipped by the
         // iOS keyboard container's native top border (~2pt separator).
         .padding(.top, 4)
-        // 44 pt of content under the 4 pt inset: the 36 pt controls sit in 44 pt
-        // frames, and the pill's ring/glow (46 pt) overflows by a point each side,
-        // which nothing clips (the hosting view does not clip).
+        // 32 pt of content under the 4 pt inset: the controls' 44 pt frames overflow it
+        // by 6 pt each side, which nothing clips (the hosting view does not clip).
         .frame(height: Self.toolbarHeight)
     }
 
@@ -252,17 +251,26 @@ struct ToolbarView: View {
     /// voice note reader's top rows and the fan's drag offset all read this one, so
     /// they cannot drift apart.
     ///
-    /// WHY 48 and not 52: on iOS 26+ the system glass behind a third-party keyboard
-    /// starts at the top of the keyboard's own view, so this band alone decides where
-    /// the keyboard's top edge sits above the key grid. Apple's keyboard puts 52 pt of
-    /// glass above its first key (its 44 pt suggestion bar and margins); the grid's
-    /// cells already carry 5.5 pt above the key, so 48 here puts Ouispr's top edge on
-    /// Apple's on the 6.9" iPhone (measured 609 pt for both, iOS 27.2 simulator).
-    /// 48 is also the floor for the 4 pt inset plus 44 pt control frames.
+    /// WHY 36: on iOS 26+ the system glass behind a third-party keyboard starts at the
+    /// top of the keyboard's own view, so this band alone decides where the keyboard's
+    /// top edge sits above the key grid.
+    ///
+    /// Lot 1.11 set 48, which put Ouispr's top edge on Apple's in the 6.9" simulator
+    /// (609 pt for both, iOS 27.2). On Alex's 6.9" iPhone (lot 1.13, 29 Nov 2026, the
+    /// same Messages screen with each keyboard) Ouispr's top edge still stood 12 to 15 pt
+    /// above Apple's, the key rows level: the simulator has no Apple Intelligence, so its
+    /// Apple keyboard shows the 44 pt suggestion bar where the iPhone shows the thinner
+    /// « Écrire avec Siri » band. 36 takes the lower bound of that gap off, so the edge
+    /// never goes below Apple's; in the simulator Ouispr's edge now sits 12 pt under it.
+    ///
+    /// The controls keep their 44 pt frames, but a touch only reaches them inside this
+    /// band: above it is the host app, below it the key grid, which lies over the bar.
+    /// Their tappable height is 36 pt (and 56 pt wide), under Apple's 44 pt: the price of
+    /// Apple's top edge, which Apple's own band pays too.
     ///
     /// Changing it changes the declared total (`computeKeyboardHeight` adds it to
     /// the grid) — a value, not when or how the height is declared (#166).
-    static let toolbarHeight: CGFloat = 48
+    static let toolbarHeight: CGFloat = 36
 
     // MARK: - Presentations
 
@@ -807,12 +815,32 @@ struct ToolbarView: View {
             HapticFeedback.keyTapped()
             onMenuTap?()
         } label: {
-            barIcon(systemName: "line.3.horizontal", size: 17, width: Self.micPillWidth, shape: .capsule,
-                    ringed: ringsMenuForVoiceNotes)
+            menuGlyph
         }
-        .buttonStyle(GlassPressStyle())
+        .buttonStyle(GlassPressStyle(pressedScale: 0.88, pressedOpacity: 0.7))
         .simultaneousGesture(menuLongPress)
         .accessibilityLabel(Text("Keyboard menu"))
+    }
+
+    /// The ☰ as three ink bars (lot 1.13, Alex: the grey pill « incohérent avec le
+    /// design »): `InkMenuBars`, the mic's bars lying down, at the mic's size, ink and
+    /// press, with nothing around them, so the bar's two ends are one family.
+    ///
+    /// While the keyboard holds voice notes (#639) the bars take the accent, as the
+    /// glyph did inside its ring; the ring itself went with the pill, as the mic's halo
+    /// went in lot 1.4.
+    ///
+    /// The 56 × 44 slot is the mic's (`InkBarsMicButton`), so the bar's layout and the
+    /// ☰ → ✕ position do not move.
+    private var menuGlyph: some View {
+        InkMenuBars()
+            .fill(ringsMenuForVoiceNotes ? Color.ouisprAccentText : Color.ouisprInk)
+            .frame(width: 26, height: 26)
+            .frame(width: max(Self.micPillWidth, 44), height: 44)
+            // In a keyboard extension a touch on fully transparent pixels is not
+            // delivered (`InkBarsMicButton`): the slot needs a near-invisible fill.
+            .background(Color.black.opacity(0.001))
+            .contentShape(Rectangle())
     }
 
     /// The ☰ long press (#639): opens the panel **at recognition**, with the fan's
@@ -986,16 +1014,22 @@ struct ToolbarView: View {
         )
     }
 
-    /// Both states of the left slot, at the identical 32 pt frame the language
-    /// label used, so ☰ becomes ✕ in place with no geometry change.
+    /// The panel's `✕`, in the ☰'s slot so ☰ becomes ✕ in place with no geometry
+    /// change. Bare ink like the ☰ since lot 1.13: a glass pill here would bring back
+    /// the grey capsule the ☰ just lost.
     private func panelToggleButton(systemName: String, label: Text) -> some View {
         Button {
             HapticFeedback.keyTapped()
             onPanelToggle?()
         } label: {
-            barIcon(systemName: systemName, size: 17, width: Self.micPillWidth, shape: .capsule)
+            Image(systemName: systemName)
+                .font(.system(size: 19, weight: .bold))
+                .foregroundStyle(Color.ouisprInk)
+                .frame(width: max(Self.micPillWidth, 44), height: 44)
+                .background(Color.black.opacity(0.001))
+                .contentShape(Rectangle())
         }
-        .buttonStyle(GlassPressStyle())
+        .buttonStyle(GlassPressStyle(pressedScale: 0.88, pressedOpacity: 0.7))
         .accessibilityLabel(label)
     }
 
@@ -1004,7 +1038,7 @@ struct ToolbarView: View {
             HapticFeedback.keyTapped()
             onSettingsTap?()
         } label: {
-            barIcon(systemName: "gearshape", size: 19, width: iconDiameter, shape: .circle)
+            barIcon(systemName: "gearshape", size: 19)
         }
         .buttonStyle(GlassPressStyle())
         .accessibilityLabel(Text("Open Ouispr"))
@@ -1016,19 +1050,10 @@ struct ToolbarView: View {
     /// visual echo of them, not a shared constant to be refactored away.
     private static let micPillWidth: CGFloat = 56
 
-    /// The ☰'s "voice note waiting" halo opacity (#639): the keyboard mic's resting
-    /// value (`AnimatedMicButton.startIdleAnimation`, static since #510), so the two
-    /// auras opposite each other in the bar are the same object.
-    private static let haloOpacity: Double = 0.45
-
     /// Diameter of the round icon buttons, and the height of every bar control.
     private var iconDiameter: CGFloat { 36 }
 
-    /// Shape of a bar icon's glass backing.
-    private enum BarIconShape { case circle, capsule }
-
-    /// Shared geometry for the bar's icon buttons: a 36 pt-tall glass backing
-    /// inside a touch target at least 44 pt on each axis.
+    /// The panel's gear: a 36 pt glass circle inside a 44 pt touch target.
     ///
     /// WHY the two frames differ (#241 device feedback): the visible control and
     /// the tappable region are not the same thing. The glyph sat in a bare 32 pt
@@ -1040,48 +1065,16 @@ struct ToolbarView: View {
     /// WHY glass rather than a bare glyph: against the mic's filled pill, an
     /// unbacked icon read as unfinished rather than as a control.
     ///
-    /// WHY the panel toggle is a capsule and the gear a circle: the toggle sits
-    /// opposite the mic and is the only thing balancing it, so it takes the mic's
-    /// pill footprint. The gear never faces the mic — it appears only in the panel
-    /// bar, where a second wide pill would compete with the toggle rather than
-    /// balance anything.
-    ///
-    /// `ringed` (#639): the ☰'s "voice notes are in the keyboard" state wears the mic pill's
-    /// own aura — `OuisprHalo`, the very view `AnimatedMicButton` draws behind its
-    /// pill, at the keyboard mic's resting values (accent, 2 pt, 0.45). Same geometry
-    /// and same layering: a 66 × 46 glass ring behind the 56 × 36 capsule, which stays
-    /// glass and neutral inside. Device feedback on #641: a stroke *inside* the
-    /// capsule made the ☰ read smaller than the mic opposite it, because the mic's
-    /// outer silhouette is its halo.
-    ///
-    /// A background, so the ☰'s layout frame does not move when the ring comes and
-    /// goes: its centre stays where the reader's and the panel's `✕` sit, and the
-    /// ring overhangs by 5 pt on each side the way the mic's does.
-    ///
-    /// While ringed, the glyph itself takes the accent too (trial approved by Pierre,
-    /// fifth round of #641): the three lines in the halo's blue say "notes are here"
-    /// even where the glass ring reads faintly. Not animated, like the halo it goes
-    /// with. Only the ☰ ever passes `ringed`: the panel's `✕` and the reader's `✕`
-    /// are drawn without it, so the blue never carries over the ☰ → ✕ morph.
-    private func barIcon(
-        systemName: String,
-        size: CGFloat,
-        width: CGFloat,
-        shape: BarIconShape,
-        ringed: Bool = false
-    ) -> some View {
+    /// The ☰ and the panel's ✕ no longer go through here (lot 1.13, `menuGlyph`):
+    /// they are bare ink, and the voice notes' ring went with the ☰'s pill. Only the
+    /// gear keeps its glass.
+    private func barIcon(systemName: String, size: CGFloat) -> some View {
         Image(systemName: systemName)
             .font(.system(size: size, weight: .medium))
-            .foregroundColor(ringed ? .ouisprAccentText : .ouisprPillIconSecondary)
-            .frame(width: width, height: iconDiameter)
-            .ouisprGlass(in: shape == .capsule ? AnyShape(Capsule()) : AnyShape(Circle()))
-            .background {
-                if ringed {
-                    OuisprHalo(isPill: shape == .capsule, color: .ouisprAccent,
-                               opacity: Self.haloOpacity, lineWidth: 2)
-                }
-            }
-            .frame(width: max(width, 44), height: 44)
+            .foregroundColor(.ouisprPillIconSecondary)
+            .frame(width: iconDiameter, height: iconDiameter)
+            .ouisprGlass(in: AnyShape(Circle()))
+            .frame(width: 44, height: 44)
             .contentShape(Rectangle())
     }
 

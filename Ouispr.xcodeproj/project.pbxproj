@@ -18,6 +18,7 @@
 		SS000002 /* PaywallView.swift in Sources */ = {isa = PBXBuildFile; fileRef = SS100002 /* PaywallView.swift */; };
 		AA361014 /* SmartModeListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA361013 /* SmartModeListView.swift */; };
 		AA489002 /* HomeModeMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA489001 /* HomeModeMenu.swift */; };
+		AA48A002 /* HomeModeTile.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA48A001 /* HomeModeTile.swift */; };
 		AA800081 /* VocabularyListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA800181 /* VocabularyListView.swift */; };
 		AA512071 /* VocabularySuggestionsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA512171 /* VocabularySuggestionsView.swift */; };
 		AA512079 /* VocabularyPairReviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA512179 /* VocabularyPairReviewView.swift */; };
@@ -457,6 +458,7 @@
 		SS100002 /* PaywallView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaywallView.swift; sourceTree = "<group>"; };
 		AA361013 /* SmartModeListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmartModeListView.swift; sourceTree = "<group>"; };
 		AA489001 /* HomeModeMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeModeMenu.swift; sourceTree = "<group>"; };
+		AA48A001 /* HomeModeTile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeModeTile.swift; sourceTree = "<group>"; };
 		AA800181 /* VocabularyListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VocabularyListView.swift; sourceTree = "<group>"; };
 		AA512171 /* VocabularySuggestionsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VocabularySuggestionsView.swift; sourceTree = "<group>"; };
 		AA512179 /* VocabularyPairReviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VocabularyPairReviewView.swift; sourceTree = "<group>"; };
@@ -792,6 +794,7 @@
 				SS100002 /* PaywallView.swift */,
 				AA361013 /* SmartModeListView.swift */,
 				AA489001 /* HomeModeMenu.swift */,
+				AA48A001 /* HomeModeTile.swift */,
 				AA800181 /* VocabularyListView.swift */,
 				AA512171 /* VocabularySuggestionsView.swift */,
 				AA512179 /* VocabularyPairReviewView.swift */,
@@ -1470,6 +1473,7 @@
 				SS000002 /* PaywallView.swift in Sources */,
 				AA361014 /* SmartModeListView.swift in Sources */,
 				AA489002 /* HomeModeMenu.swift in Sources */,
+				AA48A002 /* HomeModeTile.swift in Sources */,
 				AA800081 /* VocabularyListView.swift in Sources */,
 				AA512071 /* VocabularySuggestionsView.swift in Sources */,
 				AA512079 /* VocabularyPairReviewView.swift in Sources */,

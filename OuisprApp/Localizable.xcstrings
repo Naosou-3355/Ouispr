@@ -1255,6 +1255,17 @@
         }
       }
     },
+    "Closes the list" : {
+      "comment" : "Home: accessibility hint of the mode name at the foot of the open mode tile (iOS 26+); activating it closes the tile (lot 1.13).",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ferme la liste"
+          }
+        }
+      }
+    },
     "Compact and fast" : {
       "localizations" : {
         "fr" : {
