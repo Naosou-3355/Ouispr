@@ -1,14 +1,14 @@
 // OuisprApp/Views/HomeModeMenu.swift
-// Home's mode button: a glass capsule under the character, « Mode Normal ⌄ », opening the
-// system menu.
+// Home's mode button: the mode's name under the character, « Normal ⌄ », in a bold
+// whisper of ink, opening the system menu.
 import SwiftUI
 import OuisprCore
 
 // MARK: - Button and menu
 
 /// The mode of the next dictation, said under the character and chosen there
-/// (« Banc Ouispr épuré », Alex, 27 Nov 2026, « Le nom sous le personnage »): the glyph,
-/// the name and a small chevron are one button, and a tap opens iOS's own menu.
+/// (« Banc Ouispr épuré », Alex, 27 Nov 2026, « Le nom sous le personnage »): the name
+/// and a small chevron are one button, and a tap opens iOS's own menu.
 ///
 /// It replaces the glass circle at the top left and the glass menu it stretched into.
 /// The mode was said twice, by the circle's glyph and by the line under « Prêt à
@@ -21,9 +21,15 @@ import OuisprCore
 /// and Claude's model pickers and of Apple's pull-down buttons (HIG, Pull-down buttons:
 /// a title, an icon and a short description per item).
 ///
+/// LOT 1.13 (Alex, 29 Nov 2026, « Banc bouton du mode » and « Banc menu du mode »: « plus
+/// épuré et élégant », the menu « brut »): the button lost its glass, « Mode » and its
+/// glyph, and reads as the name alone in bold ink at 50 %, with a thin chevron. The menu
+/// lost its title, its glyphs and the transcription style (which now lives in Réglages
+/// only); each row keeps its name and two or three words, and the tick on the mode that
+/// runs.
+///
 /// The menu: Normal, then the pinned modes, then the Ouispr Pro row for a non-subscriber —
-/// the keyboard fan's rows (`SmartModeHomePicker`) — then the default mode and the
-/// transcription style as submenus.
+/// the keyboard fan's rows (`SmartModeHomePicker`) — then the default mode as a submenu.
 ///
 /// WHY the default is a submenu and no longer a long press on a row: the system menu
 /// gives its rows a tap and nothing else. A submenu is the system's way to set a second
@@ -37,13 +43,14 @@ struct HomeModeMenu: View {
     let onChoose: (SmartModeFanEntry) -> Void
     let onSetDefault: (SmartModeFanEntry) -> Void
 
-    @AppStorage(SharedKeys.transcriptionStyle, store: UserDefaults(suiteName: AppGroup.identifier))
-    private var transcriptionStyle: TranscriptionStyle = .defaultStyle
+    /// Increase Contrast turns the whisper back into full ink.
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         Menu {
-            // The first section's header is the menu's title. Under it, when modes cannot
-            // run, the reason, ahead of the rows it greys out.
+            // No title (HIG, Pull-down buttons: a menu title only when it adds meaning —
+            // the button already says what is chosen). When modes cannot run, the reason
+            // comes first, ahead of the rows it greys out.
             Section {
                 if let reason = picker.unavailableReason {
                     Text(verbatim: HomeSmartModeCopy.reasonText(reason))
@@ -51,14 +58,13 @@ struct HomeModeMenu: View {
                 ForEach(picker.entries) { entry in
                     row(entry)
                 }
-            } header: {
-                Text("Mode for the next dictation", comment: "Title of Home's mode menu (lot 1.3).")
             }
 
-            // At the menu's foot: the default the app returns to after each dictation,
-            // and the transcription style, which applies to every dictation.
-            Section {
-                if let choices = defaultChoices {
+            // At the menu's foot: the default the app returns to after each dictation.
+            // The transcription style is set in Réglages only (lot 1.13): it applies to
+            // every dictation and is rarely changed, while the mode changes often.
+            if let choices = defaultChoices {
+                Section {
                     Picker(selection: defaultSelection(in: choices)) {
                         ForEach(choices) { entry in
                             Text(verbatim: HomeSmartModeCopy.shortName(of: entry)).tag(entry.id)
@@ -68,14 +74,6 @@ struct HomeModeMenu: View {
                     }
                     .pickerStyle(.menu)
                 }
-                Picker(selection: $transcriptionStyle) {
-                    ForEach(TranscriptionStyle.allCases, id: \.self) { style in
-                        Text(TranscriptionStylePicker.title(for: style)).tag(style)
-                    }
-                } label: {
-                    Label("Transcription style", systemImage: "textformat")
-                }
-                .pickerStyle(.menu)
             }
         } label: {
             label
@@ -84,31 +82,28 @@ struct HomeModeMenu: View {
         .accessibilityIdentifier("home.mode")
     }
 
-    /// « [glyph] Mode Normal ⌄ » in a glass capsule: the mode's glyph, « Mode » in the
-    /// secondary ink, the name in the primary one, a small chevron.
+    /// « Normal ⌄ »: the name in bold ink at 50 % and a thin chevron, no background.
+    ///
+    /// WHY 50 % passes: Apple asks 4.5:1 up to 17 pt but 3:1 for bold text (HIG,
+    /// Accessibility). Measured on the plain background: 3.4:1 light, 4.9:1 dark.
+    /// Increase Contrast gives full ink.
     private var label: some View {
-        HStack(spacing: 6) {
-            Image(systemName: HomeSmartModeCopy.icon(of: mode))
-                .foregroundStyle(Color.ouisprAccentText)
-            // One sentence, so a language can put the name first; the name in the primary
-            // ink, the rest in the secondary one.
-            Text(
-                "Mode \(Text(verbatim: HomeSmartModeCopy.name(of: mode)).foregroundStyle(Color.ouisprTextPrimary))",
-                comment: "Home's mode button. The placeholder is the mode's name: « Mode Normal » (lot 1.3)."
-            )
-            .foregroundStyle(Color.ouisprTextSecondary)
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
+        HStack(spacing: 5) {
+            Text(verbatim: HomeSmartModeCopy.name(of: mode))
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(Color.ouisprInk.opacity(contrast == .increased ? 1 : 0.5))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
             Image(systemName: "chevron.down")
-                .font(.caption.weight(.semibold))
+                .font(.caption2.weight(.regular))
+                .imageScale(.small)
                 .foregroundStyle(Color.ouisprTextTertiary)
         }
-        .font(.subheadline.weight(.medium))
-        .padding(.horizontal, 16)
-        // Apple's 44 pt minimum touch target (HIG, Accessibility).
+        .padding(.horizontal, 10)
+        // Apple's 44 pt minimum touch target (HIG, Accessibility), with nothing drawn
+        // around it: the system menu label dims on press.
         .frame(minHeight: 44)
-        .ouisprGlassBar()
-        .contentShape(Capsule())
+        .contentShape(Rectangle())
         // On the label, not on the `Menu`: set there, VoiceOver read the button with no
         // name at all (measured on iOS 26.3, 27 Nov 2026).
         .accessibilityElement(children: .ignore)
@@ -123,14 +118,16 @@ struct HomeModeMenu: View {
         } label: {
             // A system menu row reads the label's direct children: the first text is the
             // title, a second text the subtitle, the image the glyph. Inside a `Label` the
-            // second text was dropped (measured on iOS 26.3, lot 1.3). The tick replaces the
-            // glyph on the mode that runs.
+            // second text was dropped (measured on iOS 26.3, lot 1.3). No glyph since lot
+            // 1.13: only the tick, on the mode that runs.
             Text(verbatim: HomeSmartModeCopy.shortName(of: entry))
             // The tag first when there is one (« PRO », « Off »), then what the mode does.
             if let subtitle = subtitle(of: entry) {
                 Text(verbatim: subtitle)
             }
-            Image(systemName: selected ? "checkmark" : icon(of: entry))
+            if selected {
+                Image(systemName: "checkmark")
+            }
         }
         .disabled(!picker.canChoose(entry))
     }
@@ -162,14 +159,6 @@ struct HomeModeMenu: View {
             }
         )
     }
-
-    private func icon(of entry: SmartModeFanEntry) -> String {
-        switch entry {
-        case .normal: return HomeSmartModeCopy.icon(of: nil)
-        case .pro: return "sparkles"
-        case .mode(let mode): return HomeSmartModeCopy.icon(of: mode)
-        }
-    }
 }
 
 // MARK: - Copy
@@ -192,40 +181,46 @@ enum HomeSmartModeCopy {
             )
     }
 
-    /// The glyph Home's button and menu show for a mode (lot 1.3). Normal is a plain
-    /// paragraph; Rédigé gets a pen rather than the catalogue's paragraph, which Normal
-    /// now uses, so no two rows of the menu share a glyph. The keyboard keeps the
-    /// catalogue's glyphs.
-    static func icon(of mode: SmartMode?) -> String {
-        guard let mode else { return "text.alignleft" }
-        if mode.id == SmartModeCatalogue.structuredIdentifier { return "pencil.line" }
-        return mode.icon
-    }
-
-    /// What a mode does, in one line, under its name in the menu (lot 1.3). Nil for a
-    /// mode the app does not know (a later build's) and for the Ouispr Pro row.
+    /// What a mode does, in two or three words, under its name in the menu (lot 1.13:
+    /// the one-line sentences of lot 1.3 made the menu heavy). Nil for a mode the app
+    /// does not know (a later build's) and for the Ouispr Pro row.
     static func summary(of entry: SmartModeFanEntry) -> String? {
         switch entry {
         case .pro:
             return nil
         case .normal:
-            return String(localized: "Your text, cleaned up", comment: "Under « Normal » in Home's mode menu (lot 1.3).")
+            return String(localized: "Cleaned up, nothing more", comment: "Under « Normal » in Home's mode menu, two or three words (lot 1.13).")
         case .mode(let mode):
             switch mode.id {
             case SmartModeCatalogue.structuredIdentifier:
-                return String(localized: "Polished sentences, ready to send", comment: "Under « Rédigé » in Home's mode menu (lot 1.3).")
+                return String(localized: "Ready to send", comment: "Under « Rédigé » in Home's mode menu, two or three words (lot 1.13).")
             case SmartModeCatalogue.notesIdentifier:
-                return String(localized: "The key points as a list", comment: "Under « Liste » in Home's mode menu (lot 1.3).")
+                return String(localized: "Key points", comment: "Under « Liste » in Home's mode menu, two or three words (lot 1.13).")
             case SmartModeCatalogue.messageIdentifier:
-                return String(localized: "A short, direct message", comment: "Under « Message » in Home's mode menu (lot 1.3).")
+                return String(localized: "Short and direct", comment: "Under « Message » in Home's mode menu, two or three words (lot 1.13).")
             case SmartModeCatalogue.summaryIdentifier:
-                return String(localized: "The gist in a few lines", comment: "Under « Résumé » in Home's mode menu (lot 1.3).")
+                return String(localized: "The gist", comment: "Under « Résumé » in Home's mode menu, two or three words (lot 1.13).")
             case let id where id.hasPrefix("translate."):
-                return String(localized: "Translated into the chosen language", comment: "Under a « Traduire » mode in Home's mode menu (lot 1.3).")
+                return translationSummary(of: id)
             default:
                 return nil
             }
         }
+    }
+
+    /// « En anglais » for `translate.en`: the target language's name in the language the
+    /// app is shown in. « Traduit » when the system has no name for the code.
+    ///
+    /// WHY the bundle's localization and not `Locale.current`: on a German device the app
+    /// falls back to English, and `Locale.current` would name the language in German
+    /// (« In Englisch »).
+    static func translationSummary(of identifier: String) -> String {
+        let code = String(identifier.dropFirst("translate.".count))
+        let appLocale = Locale(identifier: Bundle.main.preferredLocalizations.first ?? "en")
+        guard let language = appLocale.localizedString(forLanguageCode: code) else {
+            return String(localized: "Translated", comment: "Under a « Traduire » mode in Home's mode menu when the target language has no name (lot 1.13).")
+        }
+        return String(localized: "In \(language)", comment: "Under a « Traduire » mode in Home's mode menu: the target language, lowercase in French, « En anglais » (lot 1.13).")
     }
 
     /// A menu row's name, the Ouispr Pro row included.

@@ -48,17 +48,23 @@ private struct ModeButtonScene: View {
     let time: Double
     private typealias Script = ModeButtonScript
 
-    private static let rows: [(icon: String, name: LocalizedStringKey)] = [
-        ("text.alignleft", "Normal"), ("list.bullet", "List"), ("globe", "Translate")
-    ]
+    /// Home's menu since lot 1.13: the name and two or three words, no glyph.
+    private static var rows: [(name: LocalizedStringKey, detail: Text)] {
+        [
+            ("Normal", Text("Cleaned up, nothing more")),
+            ("List", Text("Key points")),
+            // The words Home's menu shows under « Traduire → EN »: « En anglais ».
+            ("Translate", Text(verbatim: HomeSmartModeCopy.translationSummary(of: "translate.en")))
+        ]
+    }
 
     /// The width the mock-ups are drawn at, as in the other scenes, and the part of the
     /// screen the card shows: the mode's line and the open menu.
     private static let screenWidth = SmartModesSceneMetrics.screenWidth
-    private static let screenHeight: CGFloat = 300
+    private static let screenHeight: CGFloat = 310
     private static let labelY: CGFloat = 56
-    private static let menuWidth: CGFloat = 230
-    private static let rowHeight: CGFloat = 44
+    private static let menuWidth: CGFloat = 220
+    private static let rowHeight: CGFloat = 50
 
     var body: some View {
         GeometryReader { geometry in
@@ -89,44 +95,54 @@ private struct ModeButtonScene: View {
 
     // MARK: Pieces
 
-    /// « Mode Normal ⌄ » in its glass capsule, as `HomeModeMenu` draws it.
+    /// « Normal ⌄ » as `HomeModeMenu` draws it since lot 1.13: the name in bold ink at
+    /// 50 %, a thin chevron, no background.
     private var modeLabel: some View {
-        HStack(spacing: 6) {
-            Image(systemName: listChosen ? "list.bullet" : "text.alignleft")
-                .foregroundStyle(Color.ouisprAccentText)
-            Text("Mode \(Text(listChosen ? "List" : "Normal").foregroundStyle(Color.ouisprTextPrimary))")
-                .foregroundStyle(Color.ouisprTextSecondary)
+        HStack(spacing: 5) {
+            Text(listChosen ? "List" : "Normal")
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(Color.ouisprInk.opacity(0.5))
             Image(systemName: "chevron.down")
-                .font(.caption.weight(.semibold))
+                .font(.caption2.weight(.regular))
+                .imageScale(.small)
                 .foregroundStyle(Color.ouisprTextTertiary)
         }
-        .font(.subheadline.weight(.medium))
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 10)
         .frame(height: 44)
-        .ouisprGlassBar()
     }
 
-    /// The system menu: the tick on the mode that runs, the glyph on the others.
+    /// The system menu: no title, the name and two or three words per mode, the tick on
+    /// the mode that runs, then the default mode's submenu.
     private var menu: some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(Self.rows.enumerated()), id: \.offset) { index, row in
-                HStack(spacing: 12) {
-                    Image(systemName: index == 0 ? "checkmark" : row.icon)
+                HStack(spacing: 10) {
+                    // iOS puts a menu row's tick and glyph on the leading side, in the
+                    // app's tint (measured on iOS 26.3, lot 1.13).
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(Color.ouisprAccentText)
-                        .frame(width: 20)
-                    Text(row.name)
-                        .font(.system(size: 15))
-                        .foregroundStyle(Color.ouisprTextPrimary)
+                        .frame(width: 18)
+                        .opacity(index == 0 ? 1 : 0)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(row.name)
+                            .font(.system(size: 15))
+                            .foregroundStyle(Color.ouisprTextPrimary)
+                        row.detail
+                            .font(.system(size: 12))
+                            .foregroundStyle(Color.ouisprTextSecondary)
+                    }
                     Spacer(minLength: 6)
                 }
                 .padding(.horizontal, 14)
                 .frame(height: Self.rowHeight)
             }
             Divider().padding(.horizontal, 14)
-            HStack(spacing: 12) {
+            HStack(spacing: 10) {
                 Image(systemName: "pin")
+                    .font(.system(size: 14))
                     .foregroundStyle(Color.ouisprAccentText)
-                    .frame(width: 20)
+                    .frame(width: 18)
                 Text("Default mode")
                     .font(.system(size: 15))
                     .foregroundStyle(Color.ouisprTextPrimary)
@@ -136,7 +152,7 @@ private struct ModeButtonScene: View {
                     .foregroundStyle(Color.ouisprTextTertiary)
             }
             .padding(.horizontal, 14)
-            .frame(height: Self.rowHeight)
+            .frame(height: 44)
         }
         .padding(.vertical, 6)
         .frame(width: Self.menuWidth)
