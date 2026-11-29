@@ -87,9 +87,14 @@ final class KeyboardVocabularyState: ObservableObject {
 
     /// The host's selection may have changed. Cheap when nothing is selected.
     ///
-    /// - Parameter isSecure: the field's `isSecureTextEntry`. A password is never
-    ///   read into the vocabulary.
-    func selectionChanged(_ selection: String?, isSecure: Bool) {
+    /// - Parameters:
+    ///   - isSecure: the field's `isSecureTextEntry`. A password is never read into
+    ///     the vocabulary.
+    ///   - before: the host's text before the selection, and `after` after it: a word
+    ///     inside a link gets no correction strip.
+    ///   - isAddressField: the field's keyboard type is for a URL or an e-mail address.
+    func selectionChanged(_ selection: String?, isSecure: Bool,
+                          before: String? = nil, after: String? = nil, isAddressField: Bool = false) {
         let selection = (selection?.isEmpty ?? true) ? nil : selection
         // A correction consumes the selection it replaced; its « ↺ » outlives it.
         if selection == nil, case .corrected = pill {
@@ -115,7 +120,8 @@ final class KeyboardVocabularyState: ObservableObject {
         }
         // WHY isAtSentenceStart false: a selection sits anywhere in a sentence, and a
         // checker told it starts one would propose a capital the text does not need.
-        if let correction = SelectionCorrection.proposal(for: term, spellCheck: {
+        if let correction = SelectionCorrection.proposal(
+            for: term, selection: selection, before: before, after: after, isAddressField: isAddressField, spellCheck: {
             TextPredictionEngine.shared.spellCheck($0, isAtSentenceStart: false)?.correction
         }) {
             pill = .correction(term: term, correction: correction)
@@ -184,9 +190,12 @@ final class KeyboardVocabularyState: ObservableObject {
 
     /// The correction, the strip's centre cell: replace the selected word.
     ///
-    /// WHY the selection is read again first: the term can be a trimmed copy of the
-    /// selection (`VocabularySelectionCandidate` drops surrounding punctuation), and
-    /// replacing the whole selection with it would delete that punctuation too.
+    /// WHY the selection is read again first: the strip is offered only when the
+    /// selection is the term itself, and the host may have moved it since.
+    ///
+    /// WHY a memorized term is taken back: « Mémoriser » then the correction means the
+    /// word was a typo after all; keeping it in the vocabulary would protect the typo,
+    /// with no « Mémorisé ✓ » left to undo it.
     func correctTapped() {
         let term: String, correction: String
         switch pill {
@@ -198,6 +207,10 @@ final class KeyboardVocabularyState: ObservableObject {
               proxy.selectedText == term else {
             HapticFeedback.actionRefused()
             return
+        }
+        if case .correctionMemorized = pill, let inbox, let request = lastRequest {
+            inbox.undo(request)
+            refreshVocabulary()
         }
         endAddedState()
         proxy.insertText(correction)
@@ -270,9 +283,13 @@ extension KeyboardViewController {
     /// Here rather than in the controller's body, which is at its length limit.
     func refreshHostPolicyAndVocabularySelection() {
         bridge?.refreshHostPolicy()
+        let keyboardType = textDocumentProxy.keyboardType ?? .default
         KeyboardVocabularyState.shared.selectionChanged(
             textDocumentProxy.selectedText,
-            isSecure: textDocumentProxy.isSecureTextEntry ?? false
+            isSecure: textDocumentProxy.isSecureTextEntry ?? false,
+            before: textDocumentProxy.documentContextBeforeInput,
+            after: textDocumentProxy.documentContextAfterInput,
+            isAddressField: keyboardType == .URL || keyboardType == .emailAddress
         )
         // A dictation being watched for a corrected word (lot 1.11).
         refreshVocabularyRetouch()

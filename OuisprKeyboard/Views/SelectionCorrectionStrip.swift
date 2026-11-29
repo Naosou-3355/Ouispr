@@ -25,7 +25,7 @@ struct SelectionCorrectionStrip: View {
     var body: some View {
         HStack(spacing: 0) {
             cell(identifier: "kbd.selection.keep", label: Text("Keep \(term)"), action: onKeep) {
-                Text("\u{00AB}\u{202F}\(term)\u{202F}\u{00BB}")
+                Text(verbatim: "\u{00AB}\u{202F}\(term)\u{202F}\u{00BB}")
                     .font(.system(size: 15))
             }
             divider

@@ -966,7 +966,7 @@ struct ToolbarView: View {
             HStack(spacing: 5) {
                 Image(systemName: "arrow.uturn.backward")
                     .font(.system(size: 12, weight: .semibold))
-                Text("\u{00AB}\u{202F}\(original)\u{202F}\u{00BB}")
+                Text(verbatim: "\u{00AB}\u{202F}\(original)\u{202F}\u{00BB}")
                     .font(.system(size: 15, weight: .semibold))
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)

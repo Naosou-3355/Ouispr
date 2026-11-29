@@ -864,18 +864,6 @@
         }
       }
     },
-    "« %@ »" : {
-      "comment" : "Keyboard selection strip, left cell (lot 1.0): the selected word in French quotes; tapping keeps it as it is.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "« %@ »"
-          }
-        }
-      }
-    },
     "%@ memorized. Double-tap to undo." : {
       "comment" : "Accessibility label of « Mémorisé ✓ » (lot 1.0). The argument is the word just added to the vocabulary.",
       "extractionState" : "manual",
