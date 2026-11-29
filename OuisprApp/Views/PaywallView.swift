@@ -871,10 +871,8 @@ struct PaywallView: View {
     // auto-renewable subscriptions (guideline 3.1.2). Not private: the monthly
     // offer sheet (#724) shows them too. Force unwrap is safe:
     // compile-time constant URLs that cannot be malformed.
-    // Force unwrap justified: a constant, well-formed URL literal.
-    static let termsURL = URL(string: "https://getdictus.com/terms")!
-    // Force unwrap justified: a constant, well-formed URL literal.
-    static let privacyURL = URL(string: "https://getdictus.com/privacy")!
+    static let termsURL = URL(constant: "https://getdictus.com/terms")
+    static let privacyURL = URL(constant: "https://getdictus.com/privacy")
 
     private var bottomLinks: some View {
         VStack(spacing: 8) {

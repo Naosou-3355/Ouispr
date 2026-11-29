@@ -80,8 +80,7 @@ struct FullAccessExplainerPage: View {
     }
 
     // The public repository. A compile-time constant, so the force unwrap cannot fail.
-    // Force unwrap justified: a constant, well-formed URL literal.
-    static let sourceCodeURL = URL(string: "https://github.com/Naosou-3355/Ouispr")!
+    static let sourceCodeURL = URL(constant: "https://github.com/Naosou-3355/Ouispr")
 }
 
 // MARK: - A point

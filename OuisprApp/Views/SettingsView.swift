@@ -612,8 +612,7 @@ struct SettingsView: View {
                 // with UIApplication.shared.open gives native row press feedback.
                 Button {
                     // Force unwrap is safe: compile-time constant URL that cannot be malformed.
-                    // Force unwrap justified: a constant, well-formed URL literal.
-                    UIApplication.shared.open(URL(string: "https://github.com/Naosou-3355/Ouispr")!)
+                    UIApplication.shared.open(URL(constant: "https://github.com/Naosou-3355/Ouispr"))
                 } label: {
                     HStack {
                         Text("GitHub")

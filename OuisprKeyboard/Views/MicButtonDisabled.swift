@@ -1,5 +1,6 @@
 // OuisprKeyboard/Views/MicButtonDisabled.swift
 import SwiftUI
+import OuisprCore
 
 /// Mic button shown when Full Access is not enabled.
 /// Shows a popover explaining why Full Access is needed.
@@ -26,8 +27,7 @@ struct MicButtonDisabled: View {
                     .multilineTextAlignment(.center)
                 // Force unwrap: "app-settings:" is a compile-time literal and a
                 // well-formed URL, so the failable initializer cannot return nil.
-                // Force unwrap justified: a constant, well-formed URL literal.
-                Link("Open Settings", destination: URL(string: "app-settings:")!)
+                Link("Open Settings", destination: URL(constant: "app-settings:"))
                     .font(.caption.bold())
             }
             .padding()
