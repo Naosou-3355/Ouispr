@@ -290,7 +290,7 @@ struct SettingsView: View {
                     } label: {
                         HStack {
                             Image(systemName: "crown.fill")
-                                .foregroundColor(.ouisprAccentText)
+                                .foregroundStyle(Color.ouisprInk)
                             Text("Ouispr Pro")
                                 .foregroundColor(.primary)
                             Spacer()
@@ -612,7 +612,7 @@ struct SettingsView: View {
                 // with UIApplication.shared.open gives native row press feedback.
                 Button {
                     // Force unwrap is safe: compile-time constant URL that cannot be malformed.
-                    // swiftlint:disable:next force_unwrapping
+                    // Force unwrap justified: a constant, well-formed URL literal.
                     UIApplication.shared.open(URL(string: "https://github.com/Naosou-3355/Ouispr")!)
                 } label: {
                     HStack {

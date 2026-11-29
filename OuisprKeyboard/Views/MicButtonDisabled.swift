@@ -26,7 +26,7 @@ struct MicButtonDisabled: View {
                     .multilineTextAlignment(.center)
                 // Force unwrap: "app-settings:" is a compile-time literal and a
                 // well-formed URL, so the failable initializer cannot return nil.
-                // swiftlint:disable:next force_unwrapping
+                // Force unwrap justified: a constant, well-formed URL literal.
                 Link("Open Settings", destination: URL(string: "app-settings:")!)
                     .font(.caption.bold())
             }

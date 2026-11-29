@@ -45,4 +45,13 @@ final class DictationListTests: XCTestCase {
         XCTAssertEqual(sections.map(\.period), [.today, .older])
         XCTAssertEqual(sections.map { $0.items.map(\.0) }, [[1, 2], [3]])
     }
+
+    /// The limited walk Home uses gives exactly the first rows of the full one.
+    func testLimitedShownMatchesThePrefixOfShown() {
+        let texts = ["…", "Oui", "oui.", " Oui ", "Non", "!!", "Non", "Peut-être", "Oui", "Oui", "Fin"]
+        for limit in 0...texts.count + 1 {
+            XCTAssertEqual(DictationList.shown(texts, limit: limit) { $0 },
+                           Array(DictationList.shown(texts) { $0 }.prefix(limit)), "limit \(limit)")
+        }
+    }
 }

@@ -395,7 +395,7 @@ struct HomeView: View {
 
     /// The latest three dictations with words, without the repeats that follow each other.
     private var recentRecords: [TranscriptionRecord] {
-        Array(DictationList.shown(history.records) { $0.text }.prefix(DictationList.homeCount))
+        DictationList.shown(history.records, limit: DictationList.homeCount) { $0.text }
     }
 
     /// « Récentes » with « Tout voir », then the three latest dictations as flat rows on
@@ -461,7 +461,7 @@ struct HomeView: View {
             VStack(spacing: 12) {
                 Image(systemName: "arrow.down.circle.fill")
                     .font(.system(size: 40))
-                    .foregroundColor(.ouisprAccentText)
+                    .foregroundStyle(Color.ouisprInk)
                 Text("Download a model to get started")
                     .font(.ouisprSubheading)
                     .foregroundStyle(Color.ouisprTextPrimary)

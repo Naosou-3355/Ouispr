@@ -289,7 +289,7 @@ public final class TranscriptionHistoryStore: ObservableObject {
 
     /// Rename an undecodable history file to `<name>.unreadable-<timestamp>.json`
     /// next to it. Failure is ignored: the worst case is the old behaviour.
-    static func moveAside(_ url: URL, now: Date = Date()) {
+    nonisolated static func moveAside(_ url: URL, now: Date = Date()) {
         let stamp = Int(now.timeIntervalSince1970)
         let base = url.deletingPathExtension().lastPathComponent
         let target = url.deletingLastPathComponent()

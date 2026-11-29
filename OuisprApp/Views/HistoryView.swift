@@ -314,7 +314,7 @@ struct HistoryView: View {
             HStack(spacing: 12) {
                 Image(systemName: ProFeature.history.icon)
                     .font(.title3)
-                    .foregroundColor(.ouisprAccentText)
+                    .foregroundStyle(Color.ouisprInk)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(count) older dictations match")
                         .font(.ouisprBody.weight(.semibold))
@@ -354,7 +354,7 @@ struct HistoryView: View {
         VStack(spacing: 12) {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 40))
-                .foregroundColor(.ouisprAccentText.opacity(0.7))
+                .foregroundStyle(Color.ouisprInk.opacity(0.7))
             Text("No results for “\(query.trimmingCharacters(in: .whitespacesAndNewlines))”")
                 .font(.ouisprSubheading)
                 .multilineTextAlignment(.center)
@@ -372,7 +372,7 @@ struct HistoryView: View {
         VStack(spacing: 12) {
             Image(systemName: "text.bubble")
                 .font(.system(size: 44))
-                .foregroundColor(.ouisprAccentText.opacity(0.7))
+                .foregroundStyle(Color.ouisprInk.opacity(0.7))
             Text("No transcriptions yet")
                 .font(.ouisprSubheading)
             Text("Your dictations are saved here automatically and kept until you delete them, on this device only.")

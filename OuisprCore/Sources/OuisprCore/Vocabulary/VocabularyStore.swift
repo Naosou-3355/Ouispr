@@ -275,6 +275,12 @@ public final class VocabularyStore: ObservableObject {
             ))
             return false
         }
+        // A file that would not decode is about to be replaced: keep its bytes next to
+        // it first, so a format mismatch can never erase the user's terms.
+        if fileState == .corrupt, let fileURL {
+            TranscriptionHistoryStore.moveAside(fileURL)
+            fileState = .ok
+        }
         guard Self.write(candidate, to: fileURL) else {
             PersistentLog.log(.diagnosticProbe(
                 component: "VocabularyStore",

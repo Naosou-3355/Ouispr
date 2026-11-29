@@ -67,7 +67,6 @@
 		AA000011 /* OuisprCore in Frameworks */ = {isa = PBXBuildFile; productRef = AA900011 /* OuisprCore */; };
 		AA000020 /* OuisprKeyboard.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = AA200002 /* OuisprKeyboard.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		AA000030 /* InputView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA100030 /* InputView.swift */; };
-		AA000035 /* FullAccessBanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA100035 /* FullAccessBanner.swift */; };
 		AA000036 /* KeyDefinition.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA100036 /* KeyDefinition.swift */; };
 		AA000037 /* KeyboardLayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA100037 /* KeyboardLayer.swift */; };
 		AA000038 /* KeyboardLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA100038 /* KeyboardLayout.swift */; };
@@ -105,7 +104,6 @@
 		AA361012 /* SmartModeFanView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA361011 /* SmartModeFanView.swift */; };
 		AA637004 /* VoiceNoteReaderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA637003 /* VoiceNoteReaderView.swift */; };
 		AA000062 /* KeyboardWaveformView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA100062 /* KeyboardWaveformView.swift */; };
-		AA000071 /* TestDictationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA100071 /* TestDictationView.swift */; };
 		AA000090 /* MainTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA100090 /* MainTabView.swift */; };
 		AA000091 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA100091 /* HomeView.swift */; };
 		AAF0B101 /* InkCharacterView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AAF1B101 /* InkCharacterView.swift */; };
@@ -319,7 +317,6 @@
 		AA483001 /* KeyboardCallGuard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardCallGuard.swift; sourceTree = "<group>"; };
 		AA10000C /* MicButtonDisabled.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MicButtonDisabled.swift; sourceTree = "<group>"; };
 		AA100030 /* InputView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InputView.swift; sourceTree = "<group>"; };
-		AA100035 /* FullAccessBanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FullAccessBanner.swift; sourceTree = "<group>"; };
 		AA100036 /* KeyDefinition.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyDefinition.swift; sourceTree = "<group>"; };
 		AA100037 /* KeyboardLayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardLayer.swift; sourceTree = "<group>"; };
 		AA100038 /* KeyboardLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardLayout.swift; sourceTree = "<group>"; };
@@ -360,7 +357,6 @@
 		AA361011 /* SmartModeFanView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmartModeFanView.swift; sourceTree = "<group>"; };
 		AA637003 /* VoiceNoteReaderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceNoteReaderView.swift; sourceTree = "<group>"; };
 		AA100062 /* KeyboardWaveformView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardWaveformView.swift; sourceTree = "<group>"; };
-		AA100071 /* TestDictationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestDictationView.swift; sourceTree = "<group>"; };
 		AA100090 /* MainTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainTabView.swift; sourceTree = "<group>"; };
 		AA100091 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
 		AAF1B101 /* InkCharacterView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InkCharacter/InkCharacterView.swift; sourceTree = "<group>"; };
@@ -705,7 +701,6 @@
 			isa = PBXGroup;
 			children = (
 				AA10000C /* MicButtonDisabled.swift */,
-				AA100035 /* FullAccessBanner.swift */,
 				AA100060 /* ToolbarView.swift */,
 				AA10006L /* KeyboardPanelView.swift */,
 				AA100061 /* RecordingOverlay.swift */,
@@ -777,7 +772,6 @@
 				AAF1B101 /* InkCharacterView.swift */,
 				AA100043 /* RecordingView.swift */,
 				AA100051 /* ModelManagerView.swift */,
-				AA100071 /* TestDictationView.swift */,
 				AA100092 /* DiagnosticDetailView.swift */,
 				AA1000A6 /* SettingsView.swift */,
 				AA1000A7 /* LicensesView.swift */,
@@ -1408,7 +1402,6 @@
 				AA000492 /* DownloadConnectivityWatch.swift in Sources */,
 				AA000707 /* ModelDownloadManifestStore.swift in Sources */,
 				AA000051 /* ModelManagerView.swift in Sources */,
-				AA000071 /* TestDictationView.swift in Sources */,
 				AA000090 /* MainTabView.swift in Sources */,
 				AA000091 /* HomeView.swift in Sources */,
 				AAF0B101 /* InkCharacterView.swift in Sources */,
@@ -1525,7 +1518,6 @@
 				AA023004 /* HostArbiterActivation.m in Sources */,
 				AA000008 /* MicButtonDisabled.swift in Sources */,
 				AA000030 /* InputView.swift in Sources */,
-				AA000035 /* FullAccessBanner.swift in Sources */,
 				AA000037 /* KeyboardLayer.swift in Sources */,
 				AA000060 /* ToolbarView.swift in Sources */,
 				AA00006L /* KeyboardPanelView.swift in Sources */,

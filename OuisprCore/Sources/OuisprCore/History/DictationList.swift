@@ -37,6 +37,23 @@ public enum DictationList {
         droppingRepeats(items.filter { hasWords(text($0)) }, text: text)
     }
 
+    /// The first `limit` records `shown` would return, without walking the rest.
+    ///
+    /// WHY: Home asks for three rows on every body pass, and the history has no cap,
+    /// so filtering all of it to keep three would grow with every dictation.
+    public static func shown<T>(_ items: [T], limit: Int, text: (T) -> String) -> [T] {
+        var kept: [T] = []
+        var previous: String?
+        for item in items where kept.count < limit {
+            let raw = text(item)
+            guard hasWords(raw) else { continue }
+            let key = raw.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters)).lowercased()
+            if key != previous || key.isEmpty { kept.append(item) }
+            previous = key
+        }
+        return kept
+    }
+
     // MARK: - Periods
 
     /// The history's sections, newest first.

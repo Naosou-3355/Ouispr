@@ -1261,7 +1261,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ferme la liste"
+            "value" : "Ferme la liste des modes"
           }
         }
       }
@@ -2620,7 +2620,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "L'essentiel"
+            "value" : "L’essentiel"
           }
         }
       }
@@ -4205,7 +4205,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Un an, c'est trop pour l'instant ?"
+            "value" : "Un an, c’est trop pour l’instant ?"
           }
         }
       }
@@ -7578,7 +7578,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "J'écoute"
+            "value" : "J’écoute"
           }
         }
       }
@@ -7601,7 +7601,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Glissez vers la droite en bas de l'écran pour revenir"
+            "value" : "Glissez vers la droite en bas de l’écran pour revenir"
           }
         }
       }

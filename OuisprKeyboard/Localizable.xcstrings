@@ -233,7 +233,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dictée interrompue. Votre texte est dans l'app Ouispr."
+            "value" : "Dictée interrompue. Votre texte est dans l’app Ouispr."
           }
         }
       }
@@ -254,7 +254,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "J'écoute"
+            "value" : "J’écoute"
           }
         }
       }
@@ -697,7 +697,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "L'essentiel en quelques lignes"
+            "value" : "L’essentiel en quelques lignes"
           }
         }
       }
@@ -859,7 +859,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "L'app Ouispr était fermée : le moteur d'Apple, sur l'iPhone, a transcrit cette dictée."
+            "value" : "L’app Ouispr était fermée : le moteur d’Apple, sur l’iPhone, a transcrit cette dictée."
           }
         }
       }

@@ -282,4 +282,22 @@ final class VocabularyStoreTests: XCTestCase {
         XCTAssertEqual(store.fileState, .corrupt)
         XCTAssertTrue(store.isEmpty)
     }
+
+    /// The first write over a file that would not decode keeps its bytes aside.
+    func testWritingOverACorruptFileKeepsItsBytesAside() throws {
+        let garbage = Data("not json".utf8)
+        try garbage.write(to: fileURL)
+        let store = makeStore()
+        XCTAssertTrue(store.add(entry("Alpha")))
+
+        let folder = fileURL.deletingLastPathComponent()
+        let base = fileURL.deletingPathExtension().lastPathComponent
+        let aside = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+            .filter { $0.hasPrefix(base + ".unreadable-") }
+        XCTAssertEqual(aside.count, 1)
+        let asideURL = folder.appendingPathComponent(aside[0])
+        defer { try? FileManager.default.removeItem(at: asideURL) }
+        XCTAssertEqual(try Data(contentsOf: asideURL), garbage)
+        XCTAssertEqual(makeStore().entries.map(\.term), ["Alpha"])
+    }
 }
