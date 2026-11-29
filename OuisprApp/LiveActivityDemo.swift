@@ -30,9 +30,10 @@ enum LiveActivityDemo {
         let environment = ProcessInfo.processInfo.environment
         guard let script = environment["OUISPR_LA_DEMO"], !script.isEmpty else { return }
         UserDefaults(suiteName: AppGroup.identifier)?.set(false, forKey: SharedKeys.liveActivityEnabled)
-        let steps = script.split(separator: ",").map { item -> Step in
+        let steps = script.split(separator: ",").compactMap { item -> Step? in
             let parts = item.split(separator: ":")
-            return Step(phase: String(parts[0]), seconds: parts.count > 1 ? Double(parts[1]) ?? 6 : 6)
+            guard let phase = parts.first else { return nil }
+            return Step(phase: String(phase), seconds: parts.count > 1 ? Double(parts[1]) ?? 6 : 6)
         }
         let second = environment["OUISPR_LA_DEMO_SECOND"]
         Task {

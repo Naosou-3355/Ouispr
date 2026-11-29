@@ -400,6 +400,9 @@ struct LiveInkTimer: View {
         Text(timerInterval: start...Date.distantFuture, countsDown: false)
             .font(.system(size: size, weight: .semibold))
             .monospacedDigit()
+            // Past 9:59 (or an hour) the digits outgrow the frame: shrink, never cut.
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
             .foregroundColor(ink)
             .multilineTextAlignment(.trailing)
             .frame(width: width, alignment: .trailing)
