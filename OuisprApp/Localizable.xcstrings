@@ -6846,13 +6846,13 @@
         }
       }
     },
-    "Your dictations are saved here automatically. The last 200 are kept, on this device only." : {
+    "Your dictations are saved here automatically and kept until you delete them, on this device only." : {
       "extractionState" : "manual",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vos dictées sont enregistrées ici automatiquement. Les 200 dernières sont conservées, sur cet appareil uniquement."
+            "value" : "Vos dictées sont enregistrées ici automatiquement et conservées jusqu’à ce que vous les supprimiez, sur cet appareil uniquement."
           }
         }
       }

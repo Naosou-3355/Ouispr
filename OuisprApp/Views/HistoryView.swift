@@ -375,7 +375,7 @@ struct HistoryView: View {
                 .foregroundColor(.ouisprAccentText.opacity(0.7))
             Text("No transcriptions yet")
                 .font(.ouisprSubheading)
-            Text("Your dictations are saved here automatically. The last 200 are kept, on this device only.")
+            Text("Your dictations are saved here automatically and kept until you delete them, on this device only.")
                 .font(.ouisprCaption)
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)

@@ -9,8 +9,7 @@ import SwiftUI
 ///
 /// The repo has no persistence framework, and everything shared already goes
 /// through the App Group container. SwiftData would add a model container, a
-/// schema and a migration path for what is a flat list of at most a few hundred
-/// short records, and it would have to be taught to live in a shared container so
+/// schema and a migration path for what is a flat list of short records, and it would have to be taught to live in a shared container so
 /// the keyboard can read it later (premium search, #216).
 ///
 /// ### Why OuisprCore and not OuisprApp
@@ -25,16 +24,23 @@ import SwiftUI
 /// ### Load once, write whole
 ///
 /// `records` is the truth for the lifetime of the process; the file is read once,
-/// in `init`, and rewritten in full on every mutation. At the cap that is 200 short
-/// strings — cheap enough that the alternative (an append-only journal plus
-/// compaction, which is what `PolishEventStore` needs for its two writers) buys
-/// nothing here. The write is atomic, so a process killed mid-write leaves the
+/// in `init`, and rewritten in full on every mutation. A few thousand short
+/// strings encode in milliseconds — cheap enough that the alternative (an
+/// append-only journal plus compaction, which is what `PolishEventStore` needs for
+/// its two writers) buys nothing here. The write is atomic, so a process killed mid-write leaves the
 /// previous file rather than a truncated one.
 ///
 /// WHY the read is eager and not deferred to the first access: `records` is
 /// `@Published`, so it has to be a stored property, and a lazy load would have to
 /// be triggered by something other than reading it — which means every reader,
 /// SwiftUI bodies included, has to remember to call it first. One of them will not.
+///
+/// ### Nothing is ever dropped on its own
+///
+/// There is no cap and no expiry: a record leaves only when its owner deletes it
+/// (`delete`, `clear`). An earlier version kept the last 200 and dropped the oldest
+/// on every new dictation; that was removed so the history is a complete record.
+/// A file that will not decode is moved aside, never overwritten (see `read`).
 ///
 /// ### Privacy
 ///
@@ -69,27 +75,9 @@ public final class TranscriptionHistoryStore: ObservableObject {
     public static let shared = TranscriptionHistoryStore()
 
     /// Newest first. The order the history view renders directly — sorting at read
-    /// time would re-sort 200 records on every SwiftUI body evaluation to answer a
+    /// time would re-sort every record on every SwiftUI body evaluation to answer a
     /// question the writer already knows the answer to.
     @Published public private(set) var records: [TranscriptionRecord]
-
-    /// Maximum number of saved dictations (brief decision 2).
-    ///
-    /// WHY a cap and not an expiry: the oldest entry falls off when the 201st
-    /// arrives, and nothing vanishes on its own. A transcription that disappeared
-    /// three months later would read as a bug rather than as a policy, and there is
-    /// no UI in this issue that would explain it.
-    public static let maxRecords = 200
-
-    /// Told the ids the cap just pushed out, after the file is written (#639).
-    ///
-    /// OuisprApp sets it to withdraw a shared voice note's keyboard delivery when its
-    /// record falls off the end: the keyboard keeps a note while it is being used,
-    /// and a note History no longer holds must not live on there — that is private
-    /// text with no owner left. A hook rather than a call into the delivery store from
-    /// here: dictations append too, from code that knows nothing about voice notes,
-    /// and this is the one place every eviction passes through.
-    public var onEvicted: (([UUID]) -> Void)?
 
     static let fileName = "transcription_history.json"
 
@@ -146,13 +134,7 @@ public final class TranscriptionHistoryStore: ObservableObject {
             return nil
         }
         records.insert(record, at: 0)
-        var evicted: [UUID] = []
-        if records.count > Self.maxRecords {
-            evicted = records.suffix(records.count - Self.maxRecords).map(\.id)
-            records.removeLast(records.count - Self.maxRecords)
-        }
         persist()
-        if !evicted.isEmpty { onEvicted?(evicted) }
         return record
     }
 
@@ -163,7 +145,7 @@ public final class TranscriptionHistoryStore: ObservableObject {
     /// generation starts), and the keyboard reports what it actually typed seconds
     /// later. Appending a second record then would show the user one dictation
     /// twice; leaving the raw would show them text they never sent. A record whose
-    /// id is gone — evicted by the cap, or deleted by the user in between — is left
+    /// id is gone — deleted by the user in between — is left
     /// alone, which is why this returns nothing and never re-inserts.
     /// Ungated, unlike `append`: this can only ever touch a record that is already
     /// on disk, so it does not grow the history. Refusing it after a lapse between
@@ -242,10 +224,25 @@ public final class TranscriptionHistoryStore: ObservableObject {
 
     static func read(from url: URL?) -> [TranscriptionRecord] {
         guard let url, let data = try? Data(contentsOf: url) else { return [] }
-        // A file that will not decode is treated as no history rather than as a
-        // fatal error: this is a convenience feature, and the next append rewrites
-        // the file whole. Nothing else in the app depends on it.
-        return (try? decoder.decode([TranscriptionRecord].self, from: data)) ?? []
+        if let records = try? decoder.decode([TranscriptionRecord].self, from: data) {
+            return records
+        }
+        // A file that will not decode starts an empty history rather than a crash,
+        // but it is moved aside first: the next append rewrites the file whole, and
+        // without this a format mismatch would erase every dictation the user has.
+        // The copy keeps the bytes for a later fix or a manual recovery.
+        moveAside(url)
+        return []
+    }
+
+    /// Rename an undecodable history file to `<name>.unreadable-<timestamp>.json`
+    /// next to it. Failure is ignored: the worst case is the old behaviour.
+    static func moveAside(_ url: URL, now: Date = Date()) {
+        let stamp = Int(now.timeIntervalSince1970)
+        let base = url.deletingPathExtension().lastPathComponent
+        let target = url.deletingLastPathComponent()
+            .appendingPathComponent("\(base).unreadable-\(stamp).json")
+        try? FileManager.default.moveItem(at: url, to: target)
     }
 
     static func write(_ records: [TranscriptionRecord], to url: URL?) {
