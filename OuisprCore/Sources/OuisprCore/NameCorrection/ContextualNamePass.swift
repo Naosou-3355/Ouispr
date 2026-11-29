@@ -84,6 +84,16 @@ public enum ContextualNamePass {
 
     // MARK: - Inside the polish
 
+    /// Whether the pass runs for a dictation in this language. French only: the
+    /// lexicon's sounds and the arbiter's prompt are French, and in English everyday
+    /// words of the lexicon (« booking », « slack », « cloud ») would each cost two
+    /// model calls and could come back capitalised as names (review of lot 1.12).
+    /// The fixed language when the user chose one, the keyboard's otherwise.
+    public static func runs(for policy: TranscriptionLanguagePolicy) -> Bool {
+        if case .explicit(let language) = policy.mode { return language == .french }
+        return policy.keyboardLanguage == .french
+    }
+
     /// The pass as `PolishService.polish` runs it, before anything else reads the
     /// text: when there is a model (`arbiter` non-nil) and the polish is switched on
     /// (the pass is part of the processing the user turned on), within what the
@@ -91,11 +101,14 @@ public enum ContextualNamePass {
     /// words.
     public static func runBeforePolish(_ raw: String,
                                        arbiter: NameArbiter?,
-                                       polishEnabled: Bool) async -> String {
-        guard let arbiter, polishEnabled else { return raw }
+                                       polishEnabled: Bool,
+                                       languagePolicy: TranscriptionLanguagePolicy) async -> String {
+        guard let arbiter, polishEnabled, runs(for: languagePolicy) else { return raw }
         let budget = budget(forCharacters: raw.count)
+        // `currentEntries`, not the stored file alone: a term just added from the
+        // keyboard's pill counts before the app has drained its inbox.
         let userTerms = VocabularyAvailability.isEntitled
-            ? VocabularyStore.loadEntries().filter(\.isEnabled).map(\.term)
+            ? CustomVocabulary.currentEntries().filter(\.isEnabled).map(\.term)
             : []
         let start = Date()
         let outcome = await run(raw, lexicon: NameLexicon.entries(userTerms: userTerms),

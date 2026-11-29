@@ -251,4 +251,35 @@ final class VocabularyStoreTests: XCTestCase {
         store.delete(atOffsets: IndexSet(integer: 0))
         XCTAssertEqual(store.entries.map(\.term), ["Beta", "Alpha"])
     }
+
+    // MARK: - A file that cannot be read yet (launch before the first unlock)
+
+    /// Review of lot 1.11: an unreadable file read as an empty list let the next
+    /// add overwrite every stored entry. Here the file is made unreadable the way
+    /// data protection makes it before the first unlock: it exists, reading fails.
+    func testAnUnreadableFileIsNeverOverwrittenAndHealsOnceReadable() throws {
+        let first = makeStore()
+        XCTAssertTrue(first.add(entry("Alpha")))
+        XCTAssertTrue(first.add(entry("Beta")))
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: fileURL.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: fileURL.path) }
+
+        let locked = makeStore()
+        XCTAssertEqual(locked.fileState, .unreadable)
+        XCTAssertFalse(locked.add(entry("Gamma")), "a write over a file it could not read is refused")
+        XCTAssertFalse(locked.recoverIfUnreadable())
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: fileURL.path)
+        XCTAssertTrue(locked.recoverIfUnreadable())
+        XCTAssertEqual(locked.entries.map(\.term), ["Beta", "Alpha"])
+        XCTAssertTrue(locked.add(entry("Gamma")))
+        XCTAssertEqual(makeStore().entries.map(\.term), ["Gamma", "Beta", "Alpha"])
+    }
+
+    func testAFileThatDoesNotDecodeIsCorruptNotUnreadable() throws {
+        try Data("not json".utf8).write(to: fileURL)
+        let store = makeStore()
+        XCTAssertEqual(store.fileState, .corrupt)
+        XCTAssertTrue(store.isEmpty)
+    }
 }

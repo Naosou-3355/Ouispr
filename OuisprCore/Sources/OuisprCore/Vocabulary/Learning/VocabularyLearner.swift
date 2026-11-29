@@ -82,9 +82,27 @@ public final class VocabularyLearner: ObservableObject {
         self.ignoreList = ignoreList
         self.inbox = inbox
         self.isUnlocked = isUnlocked
-        let ledger = Self.read(from: fileURL)
-        self.ledger = ledger
-        self.learned = ledger.learned
+        let loaded = Self.load(from: fileURL)
+        self.ledger = loaded.ledger
+        self.ledgerUnreadable = loaded.unreadable
+        self.learned = loaded.ledger.learned
+    }
+
+    /// The ledger file exists but could not be read (a launch before the first
+    /// unlock). Nothing is counted or written until it can be: an empty ledger
+    /// written over it would lose every count and every learned pair.
+    private var ledgerUnreadable: Bool
+
+    /// Whether both files this learner writes from are mirrored in memory. Re-reads
+    /// whichever could not be read, so the first call after the unlock heals.
+    private func canWrite() -> Bool {
+        if ledgerUnreadable {
+            let loaded = Self.load(from: fileURL)
+            ledger = loaded.ledger
+            ledgerUnreadable = loaded.unreadable
+            if learned != ledger.learned { learned = ledger.learned }
+        }
+        return !ledgerUnreadable && vocabulary.recoverIfUnreadable()
     }
 
     // MARK: - Evidence
@@ -109,7 +127,7 @@ public final class VocabularyLearner: ObservableObject {
     /// the app comes forward. Idempotent.
     @discardableResult
     public func drainKeyboardInbox(at date: Date = Date()) -> [VocabularyLearnedPair] {
-        guard let inbox else { return [] }
+        guard let inbox, canWrite() else { return [] }
         let observations = inbox.drain()
         guard isUnlocked() else { return [] }
         return observe(observations, at: date)
@@ -119,7 +137,7 @@ public final class VocabularyLearner: ObservableObject {
     @discardableResult
     public func observe(_ observations: [VocabularyLearningObservation],
                         at date: Date = Date()) -> [VocabularyLearnedPair] {
-        guard isUnlocked(), !observations.isEmpty else { return [] }
+        guard isUnlocked(), !observations.isEmpty, canWrite() else { return [] }
         pruneVanished()
         var newlyLearned: [VocabularyLearnedPair] = []
         for observation in Set(observations).sorted(by: Self.readingOrder) {
@@ -187,6 +205,9 @@ public final class VocabularyLearner: ObservableObject {
     /// list as a cancel would: the user took them out, and relearning them would put
     /// back what they removed.
     public func pruneVanished() {
+        // An entry missing because the vocabulary could not be read or decoded was
+        // not removed by the user: taking it as removed would ignore its pair for good.
+        guard canWrite(), vocabulary.fileState == .ok else { return }
         let vanished = ledger.learned.filter { pair in
             guard let entry = vocabulary.entries.first(where: { $0.id == pair.entryID }) else { return true }
             return !entry.variants.contains { $0.lowercased() == pair.source.lowercased() }
@@ -252,9 +273,16 @@ public final class VocabularyLearner: ObservableObject {
     }
 
     nonisolated static func read(from url: URL?) -> VocabularyLearningLedger {
-        guard let url, let data = try? Data(contentsOf: url) else { return VocabularyLearningLedger() }
-        return (try? VocabularyStore.decoder.decode(VocabularyLearningLedger.self, from: data))
-            ?? VocabularyLearningLedger()
+        load(from: url).ledger
+    }
+
+    nonisolated static func load(from url: URL?) -> (ledger: VocabularyLearningLedger, unreadable: Bool) {
+        guard let url else { return (VocabularyLearningLedger(), false) }
+        guard let data = try? Data(contentsOf: url) else {
+            return (VocabularyLearningLedger(), FileManager.default.fileExists(atPath: url.path))
+        }
+        return ((try? VocabularyStore.decoder.decode(VocabularyLearningLedger.self, from: data))
+            ?? VocabularyLearningLedger(), false)
     }
 }
 

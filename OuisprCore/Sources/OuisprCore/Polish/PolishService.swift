@@ -250,7 +250,8 @@ public final class PolishService {
         let raw = await ContextualNamePass.runBeforePolish(
             raw,
             arbiter: fixedEngine != nil || PolishAvailability.isAppleFMAvailable ? nameArbiter : nil,
-            polishEnabled: defaults.bool(forKey: SharedKeys.polishEnabled)
+            polishEnabled: defaults.bool(forKey: SharedKeys.polishEnabled),
+            languagePolicy: languagePolicy
         )
         let call = PolishCall(raw: raw, languagePolicy: languagePolicy,
                               recordingDuration: recordingDuration, engineRaw: engineRaw)

@@ -148,4 +148,19 @@ final class ContextualNamePassTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(budget, ContextualNamePass.secondsPerCandidate)
         XCTAssertLessThan(budget, 2 * ContextualNamePass.secondsPerCandidate)
     }
+
+    // MARK: - Language gate (review of lot 1.12)
+
+    private func policy(_ mode: TranscriptionLanguageMode, keyboard: SupportedLanguage) -> TranscriptionLanguagePolicy {
+        TranscriptionLanguagePolicy(mode: mode, keyboardLanguage: keyboard, engine: .parakeet,
+                                    modelIdentifier: "parakeet-tdt-0.6b-v3")
+    }
+
+    func testThePassRunsOnlyForFrenchDictation() {
+        XCTAssertTrue(ContextualNamePass.runs(for: policy(.followKeyboard, keyboard: .french)))
+        XCTAssertTrue(ContextualNamePass.runs(for: policy(.autoDetect, keyboard: .french)))
+        XCTAssertTrue(ContextualNamePass.runs(for: policy(.explicit(.french), keyboard: .english)))
+        XCTAssertFalse(ContextualNamePass.runs(for: policy(.followKeyboard, keyboard: .english)))
+        XCTAssertFalse(ContextualNamePass.runs(for: policy(.explicit(.german), keyboard: .french)))
+    }
 }

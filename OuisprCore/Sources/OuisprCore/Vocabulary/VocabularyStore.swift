@@ -87,7 +87,37 @@ public final class VocabularyStore: ObservableObject {
          isEntitled: @escaping () -> Bool = { VocabularyAvailability.isEntitled }) {
         self.fileURL = fileURL
         self.isEntitled = isEntitled
-        self.entries = Self.read(from: fileURL)
+        let loaded = Self.load(from: fileURL)
+        self.entries = loaded.entries
+        self.fileState = loaded.state
+    }
+
+    /// How the last read of the file went.
+    ///
+    /// WHY (review of lot 1.11): the app can launch before the first unlock, when the
+    /// App Group file exists but cannot be read. Reading that as an empty vocabulary
+    /// let the next write (a pill add drained from the keyboard, a learned pair)
+    /// replace every stored entry with one. While the file is `.unreadable` the store
+    /// re-reads before any write and refuses the write if it still cannot read; a
+    /// `.corrupt` file keeps the old behaviour (an empty list the user can reset), but
+    /// tells the learner not to take the missing entries as removed by the user.
+    public enum FileState: Equatable, Sendable {
+        /// Read and decoded, or no file yet.
+        case ok
+        /// The file exists but could not be read (data protection before first unlock).
+        case unreadable
+        /// The file was read but did not decode.
+        case corrupt
+    }
+
+    public private(set) var fileState: FileState
+
+    /// Re-read the file when the last read could not, so a launch before the first
+    /// unlock heals on the next call. Returns whether the store now mirrors the file.
+    @discardableResult
+    public func recoverIfUnreadable() -> Bool {
+        if fileState == .unreadable { reload() }
+        return fileState != .unreadable
     }
 
     // MARK: - Reading
@@ -170,7 +200,9 @@ public final class VocabularyStore: ObservableObject {
     /// the same reason `UserDictionary.reload()` does: a settings screen opened after
     /// something else touched the container should not show a stale list.
     public func reload() {
-        entries = Self.read(from: fileURL)
+        let loaded = Self.load(from: fileURL)
+        entries = loaded.entries
+        fileState = loaded.state
     }
 
     // MARK: - Keyboard requests (lot 1.10)
@@ -183,6 +215,10 @@ public final class VocabularyStore: ObservableObject {
         _ inbox: VocabularyKeyboardInbox? = VocabularyKeyboardInbox.appGroup
     ) -> VocabularyKeyboardInbox.DrainResult {
         guard let inbox else { return VocabularyKeyboardInbox.DrainResult() }
+        // Leave the requests in the inbox until the store can read its own file:
+        // applied to an empty list read before the first unlock, an add would
+        // overwrite the whole vocabulary.
+        guard recoverIfUnreadable() else { return VocabularyKeyboardInbox.DrainResult() }
         let result = inbox.drain(
             add: { add($0) },
             remove: { id, term in
@@ -226,6 +262,19 @@ public final class VocabularyStore: ObservableObject {
     ///
     /// Returns whether the write succeeded, and publishes nothing when it did not.
     private func commit(_ candidate: [VocabularyEntry]) -> Bool {
+        // `candidate` was built from what is in memory. If that memory is an empty
+        // list standing in for a file that could not be read, writing it would erase
+        // the file: re-read and refuse, whatever the re-read finds.
+        if fileState == .unreadable {
+            reload()
+            PersistentLog.log(.diagnosticProbe(
+                component: "VocabularyStore",
+                instanceID: "commit",
+                action: "refusedUnreadable",
+                details: "readableNow=\(fileState != .unreadable ? "yes" : "no")"
+            ))
+            return false
+        }
         guard Self.write(candidate, to: fileURL) else {
             PersistentLog.log(.diagnosticProbe(
                 component: "VocabularyStore",
@@ -249,13 +298,23 @@ public final class VocabularyStore: ObservableObject {
     }
 
     nonisolated static func read(from url: URL?) -> [VocabularyEntry] {
-        guard let url, let data = try? Data(contentsOf: url) else { return [] }
+        load(from: url).entries
+    }
+
+    /// The entries and how the read went. A missing file is `.ok` (nothing stored
+    /// yet); a file that exists but cannot be read is `.unreadable`.
+    nonisolated static func load(from url: URL?) -> (entries: [VocabularyEntry], state: FileState) {
+        guard let url else { return ([], .ok) }
+        guard let data = try? Data(contentsOf: url) else {
+            let exists = FileManager.default.fileExists(atPath: url.path)
+            return ([], exists ? .unreadable : .ok)
+        }
         // A file that will not decode is treated as an empty vocabulary rather than
         // as a fatal error, and an entry that violates the limits is dropped rather
         // than trusted: this file is hand-editable by anyone with the container, and
         // an over-long needle would cost a full scan of every transcript.
-        let decoded = (try? decoder.decode([VocabularyEntry].self, from: data)) ?? []
-        return decoded.filter { $0.isValid }
+        guard let decoded = try? decoder.decode([VocabularyEntry].self, from: data) else { return ([], .corrupt) }
+        return (decoded.filter { $0.isValid }, .ok)
     }
 
     /// Returns whether the file now holds `entries`. The caller publishes only then.

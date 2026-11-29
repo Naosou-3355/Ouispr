@@ -110,9 +110,15 @@ public struct VocabularyLearningInbox: Sendable {
 
     /// Every observation waiting, and their files removed. A second drain finds nothing.
     public func drain() -> [VocabularyLearningObservation] {
-        let found = batches()
-        for item in found { try? FileManager.default.removeItem(at: item.url) }
-        return found.flatMap { $0.batch.observations }
+        batches().flatMap { item -> [VocabularyLearningObservation] in
+            // The keyboard rewrites its batch file whole as the user goes on retouching.
+            // Read it once more right before removing it, so a pair it added since the
+            // listing is counted rather than deleted unseen (review of lot 1.12).
+            let latest = (try? Data(contentsOf: item.url))
+                .flatMap { try? VocabularyStore.decoder.decode(Batch.self, from: $0) } ?? item.batch
+            try? FileManager.default.removeItem(at: item.url)
+            return latest.observations
+        }
     }
 
     /// Only `.json` names are read, so an atomic write in progress is never one; a file
