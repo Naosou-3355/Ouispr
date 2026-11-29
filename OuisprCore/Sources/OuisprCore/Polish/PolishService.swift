@@ -89,6 +89,7 @@ public final class PolishService {
             self.appleFMEngine = TranslateRoutingPolishEngine(
                 wrapping: AppleFoundationModelsPolishEngine(), budget: translationBudget, appState: appState
             )
+            self.nameArbiter = AppleFoundationModelsNameArbiter()
         } else {
             self.appleFMEngine = nil
         }
@@ -105,6 +106,9 @@ public final class PolishService {
         self.init(sink: sink)
         self.fixedEngine = engine
         self.now = now
+        // A test opts into the name pass by setting its own arbiter; it never
+        // reaches the real model by accident.
+        self.nameArbiter = nil
     }
 
     /// Resolve the engine for this call. Re-checked on every `polish()` so a
@@ -241,6 +245,13 @@ public final class PolishService {
         // it is armed right before this method is called. #573's declined list checks
         // the remaining budget against it before any second model call.
         let polishStart = now()
+        // Lot 1.12: a name the engine heard as an ordinary word (« bague quartier »)
+        // is restored before anything else reads the text. See `ContextualNamePass`.
+        let raw = await ContextualNamePass.runBeforePolish(
+            raw,
+            arbiter: fixedEngine != nil || PolishAvailability.isAppleFMAvailable ? nameArbiter : nil,
+            polishEnabled: defaults.bool(forKey: SharedKeys.polishEnabled)
+        )
         let call = PolishCall(raw: raw, languagePolicy: languagePolicy,
                               recordingDuration: recordingDuration, engineRaw: engineRaw)
         if let armed = smartMode, !armed.runs(onInputOfLength: raw.count) {
@@ -252,6 +263,12 @@ public final class PolishService {
         return await replaceDeclinedList(armed, outcome: outcome, failure: failure, call: call,
                                          elapsed: now().timeIntervalSince(polishStart))
     }
+
+    // MARK: - Contextual names (lot 1.12)
+
+    /// The judge of `ContextualNamePass`, or nil where the on-device model does not
+    /// exist. Settable for tests.
+    var nameArbiter: NameArbiter?
 
     /// The `SmartModeFailure.reason` a path returns when #573's output check declined a
     /// one-item list. The path has already recorded the event; `polish` only chooses
