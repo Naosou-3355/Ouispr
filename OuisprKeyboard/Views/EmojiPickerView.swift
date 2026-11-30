@@ -35,9 +35,8 @@ struct EmojiPickerView: View {
     @State private var preferredTones: [String: String] = [:]
     @State private var currentSectionIndex = 0
     @State private var toneChooser: ToneChooser?
-    /// The grid's scroll offset, read by the long press. A reference, so that scrolling
-    /// does not re-render the picker on every frame.
-    @State private var gridOffset = GridOffset()
+    /// The last section jump asked of the grid by the bar's icons.
+    @State private var jump: EmojiGridJump?
     @State private var isSearchActive: Bool = false
     @State private var searchText: String = ""
     @State private var showCursor: Bool = true
@@ -106,29 +105,6 @@ struct EmojiPickerView: View {
         return result + merged
     }
 
-    /// The x where each section starts in the grid, and the grid's total width.
-    private func sectionStarts(_ sections: [EmojiSection]) -> [CGFloat] {
-        var starts: [CGFloat] = []
-        var x: CGFloat = 0
-        for section in sections {
-            starts.append(x)
-            let columns = (section.emojis.count + rowCount - 1) / rowCount
-            x += CGFloat(columns) * emojiCellWidth
-        }
-        return starts
-    }
-
-    /// Only the section on screen and its two neighbours draw their emoji.
-    ///
-    /// WHY: a lazy grid creates cells as they scroll in but does not release them, and
-    /// each glyph holds a CoreText cache (~65 KB): scrolled end to end, all ~1,800 cells
-    /// would cost ~140 MB, over the extension's ~50 MB. Cells outside the window draw
-    /// nothing, which releases their text, as the 1.0 picker did by showing one
-    /// category at a time.
-    private func isDrawn(_ sectionIndex: Int) -> Bool {
-        abs(sectionIndex - currentSectionIndex) <= 1
-    }
-
     /// The emoji as the grid shows it: with the tone last chosen for it.
     private func displayed(_ emoji: String) -> String {
         preferredTones[emoji] ?? emoji
@@ -163,7 +139,6 @@ struct EmojiPickerView: View {
     @ViewBuilder
     private var normalMode: some View {
         let sections = self.sections
-        let starts = sectionStarts(sections)
 
         // The current section's name, as Apple shows it above the grid.
         HStack {
@@ -177,96 +152,52 @@ struct EmojiPickerView: View {
         .padding(.horizontal, 8)
         .frame(height: headerHeight)
 
-        ScrollViewReader { proxy in
-          VStack(spacing: 0) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHGrid(rows: gridRows, spacing: 0) {
-                    ForEach(Array(sections.enumerated()), id: \.element.id) { sectionIndex, section in
-                        ForEach(Array(section.emojis.enumerated()), id: \.offset) { index, emoji in
-                            emojiCell(emoji, sectionIndex: sectionIndex, index: index,
-                                      sectionStart: starts[sectionIndex])
-                                .id(Self.cellID(section.id, index))
-                        }
-                        // Pad the section's last column so the next one starts on its own.
-                        let filler = (rowCount - section.emojis.count % rowCount) % rowCount
-                        ForEach(0..<filler, id: \.self) { fill in
-                            Color.clear.frame(width: emojiCellWidth, height: rowHeight)
-                                .id("\(section.id)#fill\(fill)")
-                        }
-                    }
-                }
-                .padding(.leading, gridLeadingInset)
-                .background(
-                    GeometryReader { geo in
-                        Color.clear.preference(key: EmojiGridOffsetKey.self,
-                                               value: -geo.frame(in: .named("emojiGrid")).minX)
-                    }
-                )
-            }
-            .coordinateSpace(name: "emojiGrid")
-            .onPreferenceChange(EmojiGridOffsetKey.self) { offset in
-                let moved = abs(offset - gridOffset.value) > 1
-                gridOffset.value = offset
-                // The section whose start is nearest before the leading edge.
-                let probe = offset + emojiCellWidth
-                let index = starts.lastIndex(where: { $0 <= probe }) ?? 0
-                if index != currentSectionIndex { currentSectionIndex = index }
-                if moved, toneChooser != nil { toneChooser = nil }
-            }
-            .overlay { toneChooserOverlay }
-
-            EmojiCategoryBar(
-                sections: sections.map {
-                    CategoryInfo(id: $0.id, name: $0.title, icon: $0.icon, representativeEmoji: nil)
-                },
-                selectedCategoryID: sections.indices.contains(currentSectionIndex) ? sections[currentSectionIndex].id : "",
-                onSelectCategory: { id in
-                    guard let index = sections.firstIndex(where: { $0.id == id }) else { return }
+        EmojiGridView(
+            sections: sections.map { section in
+                EmojiGridView.Section(id: section.id, base: section.emojis,
+                                      shown: section.emojis.map(displayed))
+            },
+            rowCount: rowCount,
+            cellSize: CGSize(width: emojiCellWidth, height: rowHeight),
+            fontSize: emojiFontSize,
+            leadingInset: gridLeadingInset,
+            jump: jump,
+            onTap: { _, shown in
+                if toneChooser != nil {
                     toneChooser = nil
-                    currentSectionIndex = index
-                    proxy.scrollTo(Self.cellID(id, 0), anchor: .leading)
-                },
-                onSearch: { isSearchActive = true },
-                onDelete: onDelete,
-                onDismiss: onDismiss
-            )
-          }
-        }
-    }
-
-    private static func cellID(_ sectionID: String, _ index: Int) -> String {
-        "\(sectionID)#\(index)"
-    }
-
-    @ViewBuilder
-    private func emojiCell(_ emoji: String, sectionIndex: Int, index: Int, sectionStart: CGFloat) -> some View {
-        if isDrawn(sectionIndex) {
-            Text(displayed(emoji))
-                .font(.system(size: emojiFontSize))
-                .frame(width: emojiCellWidth, height: rowHeight)
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    if toneChooser != nil {
-                        toneChooser = nil
-                        return
-                    }
-                    insert(displayed(emoji))
+                    return
                 }
-                .onLongPressGesture(minimumDuration: 0.35) {
-                    guard EmojiSkinTone.acceptsTone(emoji) else { return }
-                    HapticFeedback.keyTapped()
-                    let column = index / rowCount
-                    let row = index % rowCount
-                    toneChooser = ToneChooser(
-                        base: emoji,
-                        midX: gridLeadingInset + sectionStart + (CGFloat(column) + 0.5) * emojiCellWidth
-                            - gridOffset.value,
-                        row: row
-                    )
-                }
-        } else {
-            Color.clear.frame(width: emojiCellWidth, height: rowHeight)
-        }
+                insert(shown)
+            },
+            onLongPress: { base, midX, row in
+                guard EmojiSkinTone.acceptsTone(base) else { return }
+                HapticFeedback.keyTapped()
+                toneChooser = ToneChooser(base: base, midX: midX, row: row)
+            },
+            onSectionChange: { index in currentSectionIndex = index },
+            onUserScroll: { if toneChooser != nil { toneChooser = nil } }
+        )
+        .frame(width: availableWidth, height: rowHeight * CGFloat(rowCount))
+        .overlay { toneChooserOverlay }
+
+        Spacer(minLength: 0)
+
+        EmojiCategoryBar(
+            sections: sections.map {
+                CategoryInfo(id: $0.id, name: $0.title, icon: $0.icon, representativeEmoji: nil)
+            },
+            selectedCategoryID: sections.indices.contains(currentSectionIndex) ? sections[currentSectionIndex].id : "",
+            onSelectCategory: { id in
+                guard let index = sections.firstIndex(where: { $0.id == id }) else { return }
+                HapticFeedback.keyTapped()
+                toneChooser = nil
+                currentSectionIndex = index
+                jump = EmojiGridJump(section: index, token: (jump?.token ?? 0) + 1)
+            },
+            onSearch: { isSearchActive = true },
+            onDelete: onDelete,
+            onDismiss: onDismiss
+        )
     }
 
     // MARK: - Skin tone chooser
@@ -508,16 +439,6 @@ private struct ToneChooser {
     let base: String
     let midX: CGFloat
     let row: Int
-}
-
-/// How far the grid has scrolled, in points.
-private struct EmojiGridOffsetKey: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
-}
-
-private final class GridOffset {
-    var value: CGFloat = 0
 }
 
 /// Mini keyboard for emoji search with key popups and haptic feedback.

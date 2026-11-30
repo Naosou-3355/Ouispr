@@ -6,6 +6,7 @@ import OuisprCore
 /// Bottom bar for emoji picker matching Apple/SuperWhisper style:
 /// ABC button (left) | search icon | category icons (center) | delete button (right).
 /// Icons act as bookmarks into the continuous horizontal emoji grid.
+/// Search is 36 pt, not 44: the bar is 36 pt high and must leave room for nine icons.
 struct EmojiCategoryBar: View {
     let sections: [CategoryInfo]
     let selectedCategoryID: String
@@ -28,7 +29,7 @@ struct EmojiCategoryBar: View {
             }
             .fixedSize()
 
-            // Search button — 44pt minimum tap target (Apple HIG)
+            // Search button
             Button {
                 HapticFeedback.keyTapped()
                 onSearch()
@@ -36,41 +37,43 @@ struct EmojiCategoryBar: View {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 18, weight: .medium))
                     .foregroundColor(Color(.label))
-                    .frame(width: 44, height: 44)
+                    .frame(width: 36, height: 36)
                     .contentShape(Rectangle())
             }
             .fixedSize()
 
-            // Category icons — representative emojis like native iOS picker
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 4) {
-                    ForEach(sections) { section in
-                        let isSelected = selectedCategoryID == section.id
-                        Button {
-                            onSelectCategory(section.id)
-                        } label: {
-                            Group {
-                                if let emoji = section.representativeEmoji {
-                                    Text(emoji)
-                                        .font(.system(size: 20))
-                                } else {
-                                    // Recents: use clock SF Symbol
-                                    Image(systemName: section.icon)
-                                        .font(.system(size: 16))
-                                        .foregroundColor(isSelected ? Color(.label) : Color(.tertiaryLabel))
-                                }
+            // Category icons, sharing the space left, each one its whole slot to touch.
+            // WHY no scroll view: inside one, a tap that moved a little was taken as a
+            // scroll and the icon did nothing (1.2 build 67).
+            HStack(spacing: 0) {
+                ForEach(sections) { section in
+                    let isSelected = selectedCategoryID == section.id
+                    Button {
+                        onSelectCategory(section.id)
+                    } label: {
+                        Group {
+                            if let emoji = section.representativeEmoji {
+                                Text(emoji)
+                                    .font(.system(size: 20))
+                            } else {
+                                Image(systemName: section.icon)
+                                    .font(.system(size: 16))
+                                    .foregroundColor(isSelected ? Color(.label) : Color(.secondaryLabel))
                             }
-                            .frame(width: 30, height: 30)
-                            .background(
-                                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                    .fill(isSelected ? Color(.systemGray4) : Color.clear)
-                            )
-                            .opacity(isSelected ? 1.0 : 0.5)
                         }
+                        .frame(width: 28, height: 28)
+                        .background(
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .fill(isSelected ? Color(.systemGray4) : Color.clear)
+                        )
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(section.name)
                 }
-                .padding(.horizontal, 2)
             }
+            .frame(maxWidth: .infinity)
 
             // Delete button (fixed right)
             Button {
