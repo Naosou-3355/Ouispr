@@ -182,13 +182,24 @@ class SuggestionState: ObservableObject {
 
         // No correction — show word completions
         let completions = engine.suggestions(for: partial)
-        if completions.isEmpty {
+        if let row = Self.completionsRow(completions, typedWord: partial) {
+            suggestions = row
+            mode = .completions
+        } else {
             suggestions = []
             mode = .idle
-        } else {
-            suggestions = completions
-            mode = .completions
         }
+    }
+
+    /// The completions row, with the emoji for the typed word in its last slot when
+    /// there is one (« pizza » → 🍕), as Apple's bar does (1.2). Nil for an empty row.
+    /// A tap on it replaces the word with the emoji, like any completion.
+    static func completionsRow(_ completions: [String], typedWord: String) -> [String]? {
+        let language = AppGroup.defaults.string(forKey: SharedKeys.language) ?? "fr"
+        if language == "fr", let emoji = EmojiSearchFR.predictedEmoji(forWord: typedWord) {
+            return Array(completions.prefix(2)) + [emoji]
+        }
+        return completions.isEmpty ? nil : completions
     }
 
     /// Async suggestion update: takes pre-read context string (read on main thread),
@@ -305,8 +316,8 @@ class SuggestionState: ObservableObject {
                         learnedWords: learnedWords
                     )
                     self.mode = .corrections
-                } else if !completions.isEmpty {
-                    self.suggestions = completions
+                } else if let row = Self.completionsRow(completions, typedWord: partial) {
+                    self.suggestions = row
                     self.mode = .completions
                 } else {
                     self.suggestions = []

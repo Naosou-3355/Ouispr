@@ -613,6 +613,10 @@ struct KeyboardRootView: View {
             replacement: suggestion,
             addSpace: addSpace
         )
+        // The bar's emoji (« pizza » → 🍕) counts as a use, like one from the picker.
+        if suggestion.unicodeScalars.first?.properties.isEmojiPresentation == true {
+            RecentEmojis.add(suggestion)
+        }
 
         suggestionState.pendingUndo = nil
         suggestionState.clear()
