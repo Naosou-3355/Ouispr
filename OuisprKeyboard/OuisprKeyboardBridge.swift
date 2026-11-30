@@ -170,7 +170,9 @@ final class OuisprKeyboardBridge: NSObject,
             KeyboardState.shared.invalidateDictationUndo(reason: "keystroke")
             // A keystroke replaces any selection: the « Mémoriser » pill and the
             // correction cells it offered go with it (retour 8, see `keystrokeTyped`).
-            KeyboardVocabularyState.shared.keystrokeTyped()
+            // UIKit delivers key touches on the main thread; the pill state is main-actor
+            // isolated (SuggestionState reaches it the same way).
+            MainActor.assumeIsolated { KeyboardVocabularyState.shared.keystrokeTyped() }
         }
 
         switch key.type {
