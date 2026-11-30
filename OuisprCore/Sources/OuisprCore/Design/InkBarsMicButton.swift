@@ -45,8 +45,10 @@ public struct InkBarsMicButton: View {
     /// The bench's spring (28 Nov 2026): lively, about 0.35 s, a slight overshoot.
     public static let morphSpring = Animation.spring(response: 0.35, dampingFraction: 0.72)
 
-    /// The bars' box: the tallest bar about 23 pt, the size of the bar's other glyphs.
-    private static let glyphSide: CGFloat = 26
+    /// The bars' box, shared with the ☰ opposite it. 20 pt since 1.1 (was 26): the glyphs
+    /// filled 72 % of the 36 pt bar and read too big for it (retour 2 d'Alex, 30 nov.
+    /// 2026); about the half Apple's own bar glyphs take. The touch target stays 44 pt.
+    public static let glyphSide: CGFloat = 20
     /// Apple's minimum touch target (HIG, Accessibility), wider to sit where the 56 pt
     /// pill sat, so the bar's layout does not move.
     private static let targetSize = CGSize(width: 56, height: 44)

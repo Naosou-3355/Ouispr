@@ -54,6 +54,10 @@ final class KeyboardVocabularyState: ObservableObject {
     /// The add that « Ajouté ✓ » would undo.
     private var lastRequest: VocabularyKeyboardRequest?
 
+    /// The selection a keystroke dismissed the pill for (`keystrokeTyped`), ignored if
+    /// the host keeps reporting it.
+    private var dismissedSelection: String?
+
     /// Ends the « Mémorisé ✓ » state.
     private var addedTimer: Timer?
 
@@ -101,6 +105,11 @@ final class KeyboardVocabularyState: ObservableObject {
             lastSelection = nil
             return
         }
+        // A host still reporting the selection typing replaced: not a new selection.
+        if let dismissedSelection {
+            if selection == dismissedSelection { return }
+            self.dismissedSelection = nil
+        }
         guard selection != lastSelection else { return }
         lastSelection = selection
         // « Mémorisé ✓ » and « ↺ » belong to the word they were tapped on: a new
@@ -127,6 +136,25 @@ final class KeyboardVocabularyState: ObservableObject {
             pill = .correction(term: term, correction: correction)
         } else {
             pill = .offer(term: term)
+        }
+    }
+
+    /// The user typed a key. Ends an offer made for a selection, which typing has just
+    /// replaced or collapsed.
+    ///
+    /// WHY here and not only from the host's callbacks: a host reports selection and
+    /// text changes as it pleases. Instagram left a stale selection behind an undone
+    /// autocorrection, and the pill — ranked before the suggestions — then hid them for
+    /// a whole sentence (retour 8 d'Alex, 30 nov. 2026). The next real selection still
+    /// brings the pill back through `selectionChanged`.
+    func keystrokeTyped() {
+        switch pill {
+        case .offer, .correction:
+            pill = nil
+            dismissedSelection = lastSelection
+            lastSelection = nil
+        default:
+            break
         }
     }
 

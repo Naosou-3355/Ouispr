@@ -761,16 +761,33 @@ struct ToolbarView: View {
     }
 
     /// No Full Access: centered banner text + disabled mic on the right.
+    /// Without Full Access: the suggestions while there are any, else the notice.
+    ///
+    /// WHY suggestions first (retour 7 d'Alex, 30 nov. 2026): the notice used to take
+    /// the whole band, so a keyboard iOS reported without Full Access — even for a
+    /// moment — showed no suggestion at all while typing. The spell checker needs no
+    /// Full Access; only the mic does, and it stays greyed on the right.
     private var fullAccessBar: some View {
         ZStack {
-            HStack(spacing: 6) {
-                Image(systemName: "keyboard")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+            if !suggestions.isEmpty, suggestionMode != .idle {
+                HStack(spacing: 0) {
+                    SuggestionBarView(
+                        suggestions: suggestions,
+                        mode: suggestionMode,
+                        onTap: { index in onSuggestionTap?(index) }
+                    )
+                    Color.clear.frame(width: max(Self.micPillWidth, 44))
+                }
+            } else {
+                HStack(spacing: 6) {
+                    Image(systemName: "keyboard")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
 
-                Text("Full access required")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    Text("Full access required")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
             }
 
             HStack {
@@ -856,7 +873,7 @@ struct ToolbarView: View {
     private var menuGlyph: some View {
         InkMenuBars()
             .fill(ringsMenuForVoiceNotes ? Color.ouisprAccentText : Color.ouisprInk)
-            .frame(width: 26, height: 26)
+            .frame(width: InkBarsMicButton.glyphSide, height: InkBarsMicButton.glyphSide)
             .frame(width: max(Self.micPillWidth, 44), height: 44)
             // In a keyboard extension a touch on fully transparent pixels is not
             // delivered (`InkBarsMicButton`): the slot needs a near-invisible fill.
@@ -1101,7 +1118,7 @@ struct ToolbarView: View {
             onPanelToggle?()
         } label: {
             Image(systemName: systemName)
-                .font(.system(size: 19, weight: .bold))
+                .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(Color.ouisprInk)
                 .frame(width: max(Self.micPillWidth, 44), height: 44)
                 .background(Color.black.opacity(0.001))
@@ -1116,7 +1133,7 @@ struct ToolbarView: View {
             HapticFeedback.keyTapped()
             onSettingsTap?()
         } label: {
-            barIcon(systemName: "gearshape", size: 19)
+            barIcon(systemName: "gearshape", size: 16)
         }
         .buttonStyle(GlassPressStyle(pressedScale: 0.88, pressedOpacity: 0.7))
         .accessibilityLabel(Text("Open Ouispr"))
@@ -1128,8 +1145,13 @@ struct ToolbarView: View {
     /// visual echo of them, not a shared constant to be refactored away.
     private static let micPillWidth: CGFloat = 56
 
-    /// Height of the bar's capsule controls (Undo, the vocabulary pill).
-    private var iconDiameter: CGFloat { 36 }
+    /// Height of the bar's capsule controls (the vocabulary pill, the correction cells).
+    ///
+    /// 28 pt since 1.1 (was 36, the whole bar): a capsule as tall as the bar made the
+    /// band look taller whenever one appeared, and shorter when plain suggestions came
+    /// back (retour 4 d'Alex, 30 nov. 2026). Every occupant now sits inside the band
+    /// with the same 4 pt margin; touch targets keep their 44 pt frames.
+    private var iconDiameter: CGFloat { 28 }
 
     /// The panel's gear: a bare ink glyph in a 44 pt touch target (lot 1.14).
     ///

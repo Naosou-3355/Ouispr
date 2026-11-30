@@ -168,6 +168,9 @@ final class OuisprKeyboardBridge: NSObject,
         // tapped. Ending it at the source does not depend on the host's timing.
         if Self.editsDocument(key) {
             KeyboardState.shared.invalidateDictationUndo(reason: "keystroke")
+            // A keystroke replaces any selection: the « Mémoriser » pill and the
+            // correction cells it offered go with it (retour 8, see `keystrokeTyped`).
+            KeyboardVocabularyState.shared.keystrokeTyped()
         }
 
         switch key.type {

@@ -207,10 +207,11 @@ struct KeyboardRootView: View {
             suggestions: presentedMode == .keys ? suggestionState.suggestions : [],
             suggestionMode: presentedMode == .keys ? suggestionState.mode : .idle,
             onSuggestionTap: { index in handleSuggestionTap(index: index) },
-            // Undo survives opening the emoji picker (#266): browsing emoji is not
-            // typing, and the insertion is still the tail of the field. The panel
-            // presentation ignores these — its bar has no centre slot.
-            showsDictationUndo: state.dictationUndoAvailable,
+            // The « ↶ Annuler » control is no longer shown (retour 1 d'Alex, 30 nov.
+            // 2026): it took the ☰'s place after every dictation, sometimes over an
+            // empty field. The record behind it stays armed, because the vocabulary
+            // retouch (lot 1.11) reads it to spot a corrected dictated word.
+            showsDictationUndo: false,
             onDictationUndoTap: { state.performDictationUndo() },
             // The pill follows the host's selection (lot 1.10). Only in `.keys`: the
             // other presentations hide the grid, and the selection is not their subject.

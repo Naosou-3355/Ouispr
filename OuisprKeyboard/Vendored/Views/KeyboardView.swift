@@ -464,6 +464,19 @@ final internal class GiellaKeyboardView: UIView,
             return
         }
 
+        // Keep the accent bubble whole (retour 5 d'Alex, 30 nov. 2026, capture IMG_0585):
+        // on the top row it rose past the toolbar and iOS clipped it at the keyboard's
+        // edge, cutting « e é è ê ë » in half. A keyboard cannot draw above its own
+        // frame, so the bubble may cover the toolbar but stops 2 pt below the top; when
+        // it lacks room it slides down over its own key instead. A lower bound, not an
+        // equality: the equality removed in #69 squeezed the key grid.
+        if let overlay = overlays.first?.value {
+            overlay.topAnchor.constraint(
+                greaterThanOrEqualTo: topAnchor,
+                constant: -(ToolbarView.toolbarHeight - Self.longpressTopClearance)
+            ).enable(priority: .required)
+        }
+
         overlayContentView.subviews.forEach { $0.removeFromSuperview() }
         overlayContentView.addSubview(contentView)
         contentView.setContentCompressionResistancePriority(.required, for: .vertical)
@@ -496,6 +509,9 @@ final internal class GiellaKeyboardView: UIView,
         }
         contentView.layoutIfNeeded()
     }
+
+    /// Space kept between a long-press bubble and the top of the keyboard's frame.
+    private static let longpressTopClearance: CGFloat = 2
 
     func longpressDidCancel() {
         longpressController = nil
