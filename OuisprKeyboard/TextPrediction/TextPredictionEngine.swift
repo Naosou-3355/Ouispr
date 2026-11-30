@@ -504,6 +504,17 @@ class TextPredictionEngine {
             #endif
         }
 
+        // Pass 4b: a slip inside a frequent contraction typed without its apostrophe
+        // ("cetzit" → « c'était »), which the exact contraction pass above misses.
+        if let fuzzy = fuzzyContraction(word, wordToCheck: wordToCheck, apostrophePrefix: apostrophePrefix) {
+            #if DEBUG
+            AutocorrectDebugLog.autocorrectDecision(
+                original: word, corrected: fuzzy, branch: "fuzzy-contraction", prevWord: nil
+            )
+            #endif
+            return (fuzzy, [])
+        }
+
         // Pass 5: trie spell check (proximity-weighted, accent-aware)
         let trieResult = aospTrieEngine.spellCheck(word)
         #if DEBUG
@@ -524,6 +535,18 @@ class TextPredictionEngine {
         }
         #endif
         return trieResult
+    }
+
+    /// See `FuzzyContraction`. French only: its list of forms is French.
+    private func fuzzyContraction(_ word: String, wordToCheck: String, apostrophePrefix: String?) -> String? {
+        guard apostrophePrefix == nil, let profile, profile.code == "fr" else { return nil }
+        return FuzzyContraction.candidate(
+            for: word,
+            prefixes: profile.contractionPrefixes,
+            forms: FuzzyContraction.frenchForms,
+            wholeWordScore: aospTrieEngine.scoredCorrection(wordToCheck)?.score,
+            scoredCorrection: { self.aospTrieEngine.scoredCorrection($0) }
+        )
     }
 
     /// A word the dictionary knows but flags weak (its long tail of rarer words): kept
@@ -603,6 +626,17 @@ class TextPredictionEngine {
             )
             #endif
             return override
+        }
+
+        // A real word that is wrong after this one (« elle ses » → « elle s'est »).
+        if let profile, let contextual = ContextOverride.correction(
+            for: word, after: previousWord, languageCode: profile.code) {
+            #if DEBUG
+            AutocorrectDebugLog.autocorrectDecision(
+                original: word, corrected: contextual, branch: "context-override", prevWord: previousWord
+            )
+            #endif
+            return (contextual, [])
         }
 
         let result = spellCheck(word, isAtSentenceStart: isAtSentenceStart)

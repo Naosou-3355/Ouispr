@@ -194,6 +194,15 @@ final class AOSPTrieEngine {
         return (fullCorrection, Array(alts))
     }
 
+    /// The trie's best correction of a lowercased word without apostrophe, with its
+    /// score, for passes that compare two lookups (`FuzzyContraction`). Nil when the
+    /// word is already right or nothing is close enough.
+    func scoredCorrection(_ lowered: String) -> (word: String, score: Float)? {
+        guard bridge.isLoaded(), !lowered.isEmpty,
+              let result = bridge.spellCheck(lowered, maxEditDistance: 2.0) else { return nil }
+        return (result.correction, result.score)
+    }
+
     /// Whether a dictionary is loaded and ready for lookups.
     var isLoaded: Bool { bridge.isLoaded() }
 
