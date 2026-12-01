@@ -166,7 +166,8 @@ struct SuggestionBarView: View {
 
     private func displayText(_ suggestion: String, at index: Int) -> String {
         if mode == .corrections && index == 0 {
-            return "\u{201C}\(suggestion)\u{201D}"
+            // French quotes, as everywhere else in the bar (1.3 audit: “ ” beside « »).
+            return "\u{00AB}\u{202F}\(suggestion)\u{202F}\u{00BB}"
         }
         return suggestion
     }

@@ -950,6 +950,10 @@ final class OuisprKeyboardBridge: NSObject,
             wordWasEvaluated = false
         }
 
+        // A one-letter word is never learned (its correction is the engine's call:
+        // only the context table touches it, see `TextPredictionEngine.spellCheck`).
+        if freshWord.count < 2 { wordWasEvaluated = false }
+
         let proposal = autocorrectRuns
             ? state.performSpellCheck(
                 freshWord, previousWord: previousWord, isAtSentenceStart: atSentenceStart

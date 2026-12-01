@@ -320,7 +320,7 @@ enum KeyboardLayouts {
             // Row 1: brackets and math
             inputRow("[", "]", "{", "}", "#", "%", "^", "*", "+", "="),
             // Row 2: special characters
-            inputRow("_", "\\", "|", "~", "<", ">", "$", "\u{00A3}", "\u{00A5}", "\u{00B7}"),
+            inputRow("_", "\\", "|", "~", "<", ">", "$", "\u{00A3}", "\u{00A5}", "\u{2022}"),  // • as on Apple's #+= page
             // Row 3: 123 toggle + punctuation + delete
             [
                 KeyDefinition(type: .shiftSymbols, size: CGSize(width: 1.5, height: 1)),
@@ -359,12 +359,22 @@ enum KeyboardLayouts {
     private static func bottomRow(lang: SupportedLanguage, needsGlobe: Bool) -> [KeyDefinition] {
         var row: [KeyDefinition] = needsGlobe ? [globeKey()] : []
         let sideKeyWidth: CGFloat = needsGlobe ? 1.5 : 1.25
+        // A web address or search field gets « . » (and « / » for an address) beside the
+        // space bar, as on Apple's keyboard; the space bar gives up their width.
+        let field = HostFieldKeys.current
+        var extras: [KeyDefinition] = []
+        if field.addsSlash { extras.append(KeyDefinition(type: .input(key: "/", alternate: nil), size: CGSize(width: 1.0, height: 1))) }
+        if field.addsDot { extras.append(KeyDefinition(type: .input(key: ".", alternate: nil), size: CGSize(width: 1.0, height: 1))) }
+        // Return 2.5 units (1.3 audit: 81 pt wide against Apple's 102 at 440 pt); the
+        // space bar gives up the half unit.
+        let spaceWidth = (needsGlobe ? 3.5 : 5.0) - CGFloat(extras.count)
         row.append(contentsOf: [
             KeyDefinition(type: .symbols, size: CGSize(width: sideKeyWidth, height: 1)),
             KeyDefinition(type: .input(key: emojiKeyGlyph, alternate: nil), size: CGSize(width: sideKeyWidth, height: 1)),
-            KeyDefinition(type: .spacebar(name: lang.spaceName), size: CGSize(width: needsGlobe ? 4.0 : 5.5, height: 1)),
-            KeyDefinition(type: .returnkey(name: lang.returnName), size: CGSize(width: 2.0, height: 1))
+            KeyDefinition(type: .spacebar(name: lang.spaceName), size: CGSize(width: spaceWidth, height: 1))
         ])
+        row.append(contentsOf: extras)
+        row.append(KeyDefinition(type: .returnkey(name: lang.returnName), size: CGSize(width: 2.5, height: 1)))
         return row
     }
 

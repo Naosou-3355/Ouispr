@@ -9,6 +9,7 @@ class KeyboardViewController: UIInputViewController {
 
     private var hostingController: UIHostingController<KeyboardRootView>?
     private var areaModeCancellable: AnyCancellable?
+    private var emojiSearchCancellable: AnyCancellable?
 
     /// Process-wide SuggestionState (see SuggestionState.shared). Per-controller
     /// instances leaked via SwiftUI @ObservedObject backing storage that survives
@@ -42,6 +43,9 @@ class KeyboardViewController: UIInputViewController {
     /// occasions the answer can have changed under us — the next appearance, and a rotation —
     /// is the same shape `builtNeedsGlobe` uses for the 4.4.1 globe. nil = never built yet.
     private var builtNumberRow: Bool?
+
+    /// The field keys (return key, « . », « / ») the current layout was built with.
+    private var builtHostField: HostFieldKeys?
 
     /// Delegate adapter that translates giellakbd-ios key events into Ouispr actions.
     private(set) var bridge: OuisprKeyboardBridge?
@@ -194,6 +198,8 @@ class KeyboardViewController: UIInputViewController {
         let needsGlobe = needsInputModeSwitchKey
         builtNeedsGlobe = needsGlobe
         builtNumberRow = KeyboardLayouts.drawsDigitRow
+        HostFieldKeys.current = HostFieldKeys.read(textDocumentProxy)
+        builtHostField = HostFieldKeys.current
         let definition = KeyboardLayouts.current(needsGlobe: needsGlobe)
         let theme = Theme.current(for: traitCollection)
         let keyboard = GiellaKeyboardView(definition: definition, theme: theme)
@@ -470,6 +476,7 @@ class KeyboardViewController: UIInputViewController {
         // ~200 ms UICollectionView teardown, so it only runs when the answer actually moved.
         // With the setting off the value is false in both orientations and this never fires.
         reloadIfNumberRowChanged(trigger: "viewWillAppear")
+        reloadIfHostFieldChanged(trigger: "viewWillAppear")
 
         // (Re)subscribe to the keyboard area mode here, not in viewDidLoad.
         // WHY: iOS caches UIInputViewController instances across app-switches and
@@ -483,7 +490,7 @@ class KeyboardViewController: UIInputViewController {
         // Force height recalculation when keyboard reappears (e.g., after app switch).
         // Without this, the inputView may retain a stale height from before the switch.
         let oldHeight = heightConstraint?.constant ?? -1
-        let newHeight = computeKeyboardHeight()
+        let newHeight = declaredKeyboardHeight()
         heightConstraint?.constant = newHeight
         PersistentLog.log(.diagnosticProbe(
             component: "KeyboardViewController",
@@ -800,6 +807,8 @@ class KeyboardViewController: UIInputViewController {
         // viewWillAppear re-subscribes on reattach.
         areaModeCancellable?.cancel()
         areaModeCancellable = nil
+        emojiSearchCancellable?.cancel()
+        emojiSearchCancellable = nil
 
         // Issue #142: skip registerControllerDisappearance during an active
         // dictation session. iOS calls viewDidDisappear on the keyboard right
@@ -997,6 +1006,8 @@ class KeyboardViewController: UIInputViewController {
         // taller than Apple's. Setting to 0 restores Apple-matched cell height (#117).
         let bottomPadding: CGFloat = 0
         let total = keyGridHeight + toolbarHeight + bottomPadding
+        // The emoji search draws its keys at the letters' pitch (item 13).
+        EmojiSearchState.shared.letterRowPitch = keyGridHeight / CGFloat(KeyboardLayouts.drawsDigitRow ? 5 : 4)
         let screen = UIScreen.main.bounds.size
         PersistentLog.log(.diagnosticProbe(
             component: "KeyboardViewController",
@@ -1037,6 +1048,11 @@ class KeyboardViewController: UIInputViewController {
             // to flash at the top then drop to center.
             .sink { [weak self] mode in
                 self?.applyAreaMode(mode)
+            }
+        // Same lifecycle and the same synchronous delivery, for the same reasons.
+        emojiSearchCancellable = EmojiSearchState.shared.publisher
+            .sink { [weak self] _ in
+                self?.applyEmojiSearchHeight()
             }
     }
 
@@ -1162,7 +1178,7 @@ class KeyboardViewController: UIInputViewController {
 
         case .emoji:
             giellaKeyboard?.isHidden = true
-            let fullHeight = computeKeyboardHeight()
+            let fullHeight = declaredKeyboardHeight()
             hostingHeightConstraint?.constant = fullHeight
             setHostingExpanded(true)
             PersistentLog.log(.diagnosticProbe(
@@ -1298,6 +1314,7 @@ class KeyboardViewController: UIInputViewController {
         // same app) — re-read its input traits (#200).
         // …and the vocabulary pill follows the selection (lot 1.10).
         refreshHostPolicyAndVocabularySelection()
+        reloadIfHostFieldChanged(trigger: "textDidChange")
     }
 
     override func selectionDidChange(_ textInput: UITextInput?) {
@@ -1318,6 +1335,7 @@ class KeyboardViewController: UIInputViewController {
         // matches the newly-focused field (#200).
         // …and the vocabulary pill follows the selection (lot 1.10).
         refreshHostPolicyAndVocabularySelection()
+        reloadIfHostFieldChanged(trigger: "selectionDidChange")
     }
 
     // MARK: - Window Gesture Delay
@@ -1405,6 +1423,8 @@ class KeyboardViewController: UIInputViewController {
         let needsGlobe = needsInputModeSwitchKey
         builtNeedsGlobe = needsGlobe
         builtNumberRow = KeyboardLayouts.drawsDigitRow
+        HostFieldKeys.current = HostFieldKeys.read(textDocumentProxy)
+        builtHostField = HostFieldKeys.current
         let definition = KeyboardLayouts.current(needsGlobe: needsGlobe)
         let theme = Theme.current(for: traitCollection)
         let keyboard = GiellaKeyboardView(definition: definition, theme: theme)
@@ -1459,7 +1479,7 @@ class KeyboardViewController: UIInputViewController {
         // stale height constraint from before the rebuild, causing a visible gap
         // between the toolbar and the key grid.
         let oldHeightRL = heightConstraint?.constant ?? -1
-        let newHeightRL = computeKeyboardHeight()
+        let newHeightRL = declaredKeyboardHeight()
         heightConstraint?.constant = newHeightRL
         PersistentLog.log(.diagnosticProbe(
             component: "KeyboardViewController",
@@ -1495,6 +1515,71 @@ class KeyboardViewController: UIInputViewController {
     }
 }
 
+// MARK: - Field keys
+
+extension KeyboardViewController {
+    /// Rebuilds the grid when the focused field wants another return key or bottom row
+    /// (Safari's address bar after Messages). Same guarded shape as the number row: the
+    /// rebuild is a full grid teardown, so it only runs when the answer moved.
+    func reloadIfHostFieldChanged(trigger: String) {
+        let field = HostFieldKeys.read(textDocumentProxy)
+        guard builtHostField != nil, builtHostField != field else { return }
+        PersistentLog.log(.diagnosticProbe(
+            component: "KeyboardViewController",
+            instanceID: controllerID,
+            action: "hostFieldReload",
+            details: "trigger=\(trigger) return=\(field.returnKey) dot=\(field.addsDot) slash=\(field.addsSlash)"
+        ))
+        reloadKeyboardLayout()
+    }
+}
+
+// MARK: - Emoji search height
+
+/// Item 13 (Alex, 1 Dec 2026, decision « Oui, ratios exacts d'Apple »): while the emoji
+/// search is open, the keyboard grows by one row, as Apple's does, so its letters keep
+/// their full size under the field and the results row.
+///
+/// This is the one place that moves the declared height (#166) on purpose, and it is
+/// fenced: only in `.emoji`, only on a phone in portrait, and every other site that
+/// sets the declared height goes through `declaredKeyboardHeight()`, so a rebuild or a
+/// reappearance cannot leave the keyboard grown or shrunk. Leaving the picker resets
+/// the search before the new mode's layout runs (`KeyboardState.areaMode`).
+extension KeyboardViewController {
+    /// Apple's growth measured at 440 pt: 63 pt, one 56 pt row and 7 pt.
+    var emojiSearchExtraHeight: CGFloat {
+        guard EmojiSearchState.shared.isActive, KeyboardState.shared.areaMode == .emoji,
+              traitCollection.userInterfaceIdiom == .phone,
+              traitCollection.verticalSizeClass != .compact else { return 0 }
+        return (EmojiSearchState.shared.letterRowPitch + 7).rounded()
+    }
+
+    /// The height to declare: the computed one, plus the search's row while it shows.
+    func declaredKeyboardHeight() -> CGFloat {
+        computeKeyboardHeight() + emojiSearchExtraHeight
+    }
+
+    /// Applies the search's growth or its end, in the same turn as the change.
+    func applyEmojiSearchHeight() {
+        assert(Thread.isMainThread, "applyEmojiSearchHeight mutates UIKit layout")
+        guard hasAppeared, heightConstraint != nil else { return }
+        let old = heightConstraint?.constant ?? -1
+        let new = declaredKeyboardHeight()
+        heightConstraint?.constant = new
+        if KeyboardState.shared.areaMode == .emoji {
+            hostingHeightConstraint?.constant = new
+        }
+        PersistentLog.log(.diagnosticProbe(
+            component: "KeyboardViewController",
+            instanceID: controllerID,
+            action: "emojiSearchHeight",
+            details: "old=\(old) new=\(new) active=\(EmojiSearchState.shared.isActive) mode=\(KeyboardState.shared.areaMode.rawValue)"
+        ))
+        inputView?.setNeedsLayout()
+        inputView?.layoutIfNeeded()
+    }
+}
+
 // MARK: - Toolbar band fit
 
 /// WHY an extension: keeps the class body under the type_body_length limit.
@@ -1520,7 +1605,7 @@ extension KeyboardViewController {
               let constraint = hostingHeightConstraint,
               let inputHeight = inputView?.bounds.height,
               let gridHeight = giellaKeyboard?.frame.height, gridHeight > 0 else { return }
-        let declared = mode == .keys ? toolbarHeight : toolbarHeight + gridHeight
+        let declared = mode == .keys ? toolbarHeight : toolbarHeight + gridHeight + emojiSearchExtraHeight
         let actual = mode == .keys ? inputHeight - gridHeight : inputHeight
         // Outside the settled window, or on an absurd surplus, keep the declared height.
         let target = isSettledOnScreen && actual <= declared + Self.maxBandSurplus

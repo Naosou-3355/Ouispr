@@ -1108,7 +1108,9 @@ struct ToolbarView: View {
             }
             .foregroundColor(.ouisprAccentText)
             .padding(.horizontal, 12)
-            .frame(maxWidth: .infinity, minHeight: iconDiameter)
+            // 22 pt, not the 28 of the other pills: in the 30 pt bar a taller capsule
+            // could not be centred on the mic without losing its top (1.3 check).
+            .frame(maxWidth: .infinity, minHeight: 22)
             .background(Capsule().fill(Color.ouisprAccent.opacity(0.12)))
             .keepsTallContentInBar()
             .frame(height: 44)
@@ -1273,10 +1275,6 @@ struct ToolbarView: View {
     }
 }
 
-/// Lays out a bar's row of controls in the band: centred where `ToolbarView` centres
-/// its controls, with its side insets. Shared by the toolbar, the listening screen's
-/// top row and the voice note reader's header, so ✕, ✓ and the mic land on the ☰ and
-/// the mic exactly.
 /// Centres its one subview, unless that would put its top above `topGuard`: then it
 /// sits just under it. `topGuard` is where the bar's top edge falls in the 44 pt
 /// control row (22 − the control centre, about 12 pt).
@@ -1298,6 +1296,10 @@ struct TopEdgeSafeLayout: Layout {
     }
 }
 
+/// Lays out a bar's row of controls in the band: centred where `ToolbarView` centres
+/// its controls, with its side insets. Shared by the toolbar, the listening screen's
+/// top row and the voice note reader's header, so ✕, ✓ and the mic land on the ☰ and
+/// the mic exactly.
 struct ToolbarBandLayout: ViewModifier {
     func body(content: Content) -> some View {
         GeometryReader { geo in

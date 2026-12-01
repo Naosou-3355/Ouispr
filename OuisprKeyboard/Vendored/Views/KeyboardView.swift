@@ -376,6 +376,13 @@ final internal class GiellaKeyboardView: UIView,
         self.addSubview(overlay)
 
         applyOverlayConstraints(to: overlay, ghostKeyView: ghostKeyView)
+        // The bubble's head may only rise as far as the keyboard's own top edge: a
+        // third-party keyboard cannot draw above it, so on the top row the head was cut
+        // by about 23 pt (Alex's « z », 1.3 audit). Pinned to the key, not to the
+        // superview (#69): nothing here can ask the keyboard to grow.
+        overlay.topAnchor
+            .constraint(equalTo: ghostKeyView.topAnchor, constant: -overlayLift(for: ghostKeyView))
+            .enable(priority: .required)
         overlays[key.type] = overlay
 
         overlay.clipsToBounds = false
@@ -397,7 +404,7 @@ final internal class GiellaKeyboardView: UIView,
 
         if isEmojiKey {
             let config = UIImage.SymbolConfiguration(pointSize: 24, weight: .regular)
-            let imageView = UIImageView(image: UIImage(systemName: "face.smiling", withConfiguration: config))
+            let imageView = UIImageView(image: UIImage.lineSmiley(configuration: config))
             imageView.tintColor = theme.textColor
             imageView.contentMode = .center
             imageView.translatesAutoresizingMaskIntoConstraints = false
@@ -431,6 +438,16 @@ final internal class GiellaKeyboardView: UIView,
         // Forcing the parent (kbInputView) to relayout causes the keyboard
         // height to expand on top-row key taps because the overlay extends
         // above bounds and iOS resolves the height constraint upward.
+    }
+
+    /// How far a key's bubble rises above the key: its natural height (the letter and
+    /// its corners), or less where the keyboard's top edge is closer. On the top row the
+    /// head then overlaps the upper part of the key instead of being cut.
+    private func overlayLift(for ghostKeyView: GhostKeyView) -> CGFloat {
+        let natural = longpressKeySize().height + theme.popupCornerRadius * 3
+        guard let top = window?.rootViewController?.view else { return natural }
+        let room = ghostKeyView.convert(CGPoint.zero, to: top).y - 2
+        return max(theme.popupCornerRadius * 2, min(natural, room))
     }
 
     func removeOverlay(forKey key: KeyDefinition) {
@@ -792,6 +809,15 @@ final internal class GiellaKeyboardView: UIView,
                                          key.type.triggersOnTouchDown) && !isSymbolsKey
 
                 if shouldSetActiveKey {
+                    // Two fingers landing in the same event (1.3 audit: 8 letters out of
+                    // 16 when two keys went down together): the first key is still
+                    // waiting for its touch-up, and replacing it would drop it. Type it
+                    // now, as the next key's touch-down does in `touchesBegan`.
+                    if let pending = activeKey, pending.indexPath != indexPath,
+                       pending.key.type.triggersOnTouchUp {
+                        delegate?.didTriggerKey(pending.key)
+                        activeKey = nil
+                    }
                     activeKey = ActiveKey(key: key, indexPath: indexPath)
                 }
             }
@@ -929,7 +955,8 @@ final internal class GiellaKeyboardView: UIView,
                     key: key,
                     page: page,
                     theme: theme,
-                    longpressValues: longpressValues)
+                    longpressValues: longpressValues,
+                    startsOnFirstValue: true)
                 longpressController.delegate = self
 
                 self.longpressController = longpressController
@@ -1138,9 +1165,19 @@ final internal class GiellaKeyboardView: UIView,
     func collectionView(_: UICollectionView, layout _: UICollectionViewLayout, sizeForItemAt indexPath: IndexPath) -> CGSize {
         let key = currentPage[indexPath.section][indexPath.row]
 
-        let width = key.size.width * ((bounds.size.width - 1) / rowNumberOfUnits[indexPath.section])
+        let width = key.size.width * ((bounds.size.width - 1 - 2 * rowEdgeInset) / rowNumberOfUnits[indexPath.section])
         let height = bounds.size.height / CGFloat(currentPage.count)
         return CGSize(width: width, height: height)
+    }
+
+    /// Extra room at both ends of every row, so the outer keys sit Apple's distance from
+    /// the screen edge (1.3 audit: 3 pt against Apple's 6.7 at 440 pt and 6.5 at 375).
+    /// A touch there still reaches the end key: `clampedPoint` pulls it 4 pt in.
+    private var rowEdgeInset: CGFloat { shouldUseiPadLayout ? 0 : 3.5 }
+
+    func collectionView(_: UICollectionView, layout _: UICollectionViewLayout,
+                        insetForSectionAt _: Int) -> UIEdgeInsets {
+        UIEdgeInsets(top: 0, left: rowEdgeInset, bottom: 0, right: rowEdgeInset)
     }
 
     func collectionView(_: UICollectionView, layout _: UICollectionViewLayout,

@@ -586,6 +586,9 @@ extension KeyboardState {
     /// Today's path for a tap nobody in the background took: open OuisprApp to record,
     /// or on its preparation screen when its model is not ready. Called by the 500 ms
     /// fallback of `KeyboardState.startRecording` and by the safety net above.
+    /// How long after one opening another is taken for the same tap.
+    static let fallbackOpenWindow: TimeInterval = 3
+
     func fallBackToOpeningApp(reason: String) {
         if let deferral = preparationDeferral() {
             forceResetToIdle()
@@ -594,6 +597,14 @@ extension KeyboardState {
             )
             return
         }
+        // One opening per tap (Alex, 1 Dec 2026: the trip to the app and back could run
+        // twice). The 500 ms fallback and the in-keyboard safety net can both decide to
+        // open for the same tap; the second one inside the window is dropped.
+        if let last = lastFallbackOpenAt, Date().timeIntervalSince(last) < Self.fallbackOpenWindow {
+            logProbe("fallbackOpenURL-skipped", details: "reason=\(reason) sinceLastMs=\(Int(Date().timeIntervalSince(last) * 1000))")
+            return
+        }
+        lastFallbackOpenAt = Date()
         logProbe("fallbackOpenURL", details: "reason=\(reason) \(sessionDetails())")
         // App didn't respond — not running. Open URL to launch it.
         //
@@ -609,3 +620,7 @@ extension KeyboardState {
         openOuisprURL(url)
     }
 }
+
+/// When the keyboard last opened OuisprApp to record. File scope because the extension
+/// above cannot store it; read and written on the main thread only.
+@MainActor private var lastFallbackOpenAt: Date?

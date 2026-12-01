@@ -639,6 +639,10 @@ class TextPredictionEngine {
             return (contextual, [])
         }
 
+        // Past the context table, a one-letter word is left as typed, as on Apple's
+        // keyboard (1.3 audit: « é » then space became « à »).
+        guard word.count >= 2 else { return nil }
+
         let result = spellCheck(word, isAtSentenceStart: isAtSentenceStart)
 
         // If no previous word context or n-grams not loaded, return standard result

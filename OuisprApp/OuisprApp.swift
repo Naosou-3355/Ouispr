@@ -696,8 +696,15 @@ struct OuisprApp: App {
             // foreground until it records or fails, under a ceiling of its own. Sampled here
             // rather than at the hand-off so a loss posted in between still counts; every
             // other start opens exactly as before.
-            let decision = ForegroundAudioRecoveryPolicy.returnAtCeiling(
-                sessionNeedsRecovery: coordinator.isRecoveringAudioSession)
+            //
+            // Lot 1.4 (Alex, 1 Dec 2026): every start that has not recorded by the ceiling
+            // now holds the same way. The first trip back came before the microphone ran,
+            // the start was refused in the background, and Alex had to tap again. The
+            // return no longer depends on the ~300 ms `open()` window the ceiling was
+            // sized for: since lot 1.8 it goes through `HostReturnNavigator`'s system back
+            // and bundle open first, which the #853 hold already relies on after seconds.
+            let recovering = coordinator.isRecoveringAudioSession
+            let decision = ForegroundAudioRecoveryPolicy.returnAtCeiling(sessionNeedsRecovery: true)
             guard case .hold(let holdCeilingMs) = decision else {
                 openNow(trigger: "ceiling")
                 return
@@ -705,7 +712,7 @@ struct OuisprApp: App {
             let waitedMs = Int(Date().timeIntervalSince(startedAt) * 1000)
             PersistentLog.log(.hostReturn(
                 hostId: loggedHostId,
-                outcome: "holding reason=audioSessionRecovering waitedMs=\(waitedMs) holdCeilingMs=\(holdCeilingMs)"
+                outcome: "holding reason=\(recovering ? "audioSessionRecovering" : "notRecordingYet") waitedMs=\(waitedMs) holdCeilingMs=\(holdCeilingMs)"
             ))
             // `.recording` is already covered by `readyCancellable`. A failure opens too:
             // the keyboard is where its "tap again" is read. `dropFirst` skips the replayed

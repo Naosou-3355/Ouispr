@@ -146,10 +146,24 @@ class LongPressOverlayController: NSObject,
     weak var delegate: LongPressOverlayDelegate?
     private let labelFont: UIFont
 
-    init(key: KeyDefinition, page: KeyboardPage, theme: Theme, longpressValues: [KeyDefinition]) {
+    /// Accent popups start on their first value, the letter itself, and keep it until
+    /// the finger really moves: a hold released in place types the letter, as on
+    /// Apple's keyboard. Before (1.3 audit), the selection was read under the finger
+    /// at once, so a hold typed « è » for « e », or nothing at all for « c ».
+    private let startsOnFirstValue: Bool
+
+    /// How far the finger travels before the selection follows it.
+    private static let selectionDeadZone: CGFloat = 12
+
+    /// Once the finger has left the dead zone, the selection follows it for good.
+    private var hasLeftDeadZone = false
+
+    init(key: KeyDefinition, page: KeyboardPage, theme: Theme, longpressValues: [KeyDefinition],
+         startsOnFirstValue: Bool = false) {
         self.key = key
         self.theme = theme
         self.longpressValues = longpressValues
+        self.startsOnFirstValue = startsOnFirstValue
         switch page {
         case .normal:
             labelFont = theme.popupLongpressLowerKeyFont
@@ -252,6 +266,13 @@ class LongPressOverlayController: NSObject,
     }
 
     private func pointUpdated(_ point: CGPoint) {
+        if startsOnFirstValue, !hasLeftDeadZone, let baseline = baselinePoint {
+            if hypot(point.x - baseline.x, point.y - baseline.y) < Self.selectionDeadZone {
+                selectedKey = longpressValues.first
+                return
+            }
+            hasLeftDeadZone = true
+        }
         let cellSize = delegate?.longpressKeySize() ?? CGSize(width: 20, height: 30.0)
         let bigFrame = delegate!.longpressFrameOfReference()
         var superView: UIView? = collectionView

@@ -172,6 +172,8 @@ class KeyboardState: ObservableObject {
     /// sink and SwiftUI alike — reads the value that is actually stored.
     private(set) var areaMode: KeyboardAreaMode = .keys {
         didSet {
+            // Leaving the picker ends its search, before the new mode's layout runs.
+            if areaMode != .emoji { EmojiSearchState.shared.setActive(false) }
             objectWillChange.send()
             areaModeSubject.send(areaMode)
         }

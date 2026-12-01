@@ -16,6 +16,18 @@ struct EmojiCategoryBar: View {
     /// Apple's disc: about 30 pt, behind a 19 pt line icon.
     private let discDiameter: CGFloat = 30
 
+    /// The smiley comes from its light drawing, as a template: read under a dark trait,
+    /// `face.smiling` came out filled while every other icon stayed a line (1.3 check).
+    @ViewBuilder
+    private func icon(_ name: String) -> some View {
+        if name == "face.smiling", let smiley = UIImage.lineSmiley(
+            configuration: UIImage.SymbolConfiguration(pointSize: 19, weight: .regular)) {
+            Image(uiImage: smiley).renderingMode(.template)
+        } else {
+            Image(systemName: name)
+        }
+    }
+
     var body: some View {
         HStack(spacing: 0) {
             Button {
@@ -42,11 +54,7 @@ struct EmojiCategoryBar: View {
                     Button {
                         onSelectCategory(section.id)
                     } label: {
-                        Image(systemName: section.icon)
-                            // Line icons in both themes: the smiley came out filled
-                            // in dark mode (1.3 check, captures 22 to 24).
-                            .symbolVariant(.none)
-                            .symbolRenderingMode(.monochrome)
+                        icon(section.icon)
                             .font(.system(size: 19, weight: .regular))
                             .foregroundStyle(isSelected ? Color(.label) : Color(.secondaryLabel))
                             .frame(width: discDiameter, height: discDiameter)
