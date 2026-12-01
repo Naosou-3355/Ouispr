@@ -28,11 +28,17 @@ struct EmojiPickerView: View {
     /// SwiftUI content the full screen width due to safe area or layout margins.
     /// Using the measured parent width guarantees the grid fits without clipping.
     let availableWidth: CGFloat
-    /// Actual available height for the picker (excludes the toolbar).
+    /// Actual available height for the picker: the whole keyboard area, the toolbar
+    /// included, which the picker replaces as Apple's does.
     let availableHeight: CGFloat
 
     @State private var recentEmojis: [String] = []
     @State private var preferredTones: [String: String] = [:]
+    /// The sections and the grid's copy of them, built once on appear and again when a
+    /// tone changes, not on every render: a render happens at each section boundary
+    /// while scrolling, and rebuilding ~1,800 emoji there costs frames.
+    @State private var sections: [EmojiSection] = []
+    @State private var gridSections: [EmojiGridView.Section] = []
     @State private var currentSectionIndex = 0
     @State private var toneChooser: ToneChooser?
     /// The last section jump asked of the grid by the bar's icons.
@@ -43,33 +49,36 @@ struct EmojiPickerView: View {
     @State private var filteredEmojis: [String] = []
     @State private var searchTask: Task<Void, Never>?
 
-    // Grid sizing constants
-    private let headerHeight: CGFloat = 20
-    private let categoryBarHeight: CGFloat = 36
-    private let gridLeadingInset: CGFloat = 4
+    // Layout, measured on Apple's picker (Alex's iPhone, 1 Dec 2026): the search field
+    // on top (36 pt capsule), square cells in 8 full columns, the category bar (44 pt).
+    private let searchFieldHeight: CGFloat = 36
+    private let searchFieldInset: CGFloat = 6
+    private let categoryBarHeight: CGFloat = 44
+    private let gridSideInset: CGFloat = 4
 
-    /// Apple shows five rows; fewer when the keyboard is short, never under 32 pt a row.
+    private var gridSpace: CGFloat {
+        availableHeight - searchFieldHeight - 2 * searchFieldInset - categoryBarHeight
+    }
+
+    /// As many rows as keep the cells square, as Apple's are (54 pt on Alex's iPhone).
+    /// Apple's picker is taller than its letters and shows four; this one keeps the
+    /// letters' height (the declared height is not touched, #166), so on a 6.9" iPhone
+    /// it shows three rows of Apple-sized emoji rather than four squeezed ones.
     private var rowCount: Int {
-        let gridSpace = availableHeight - headerHeight - categoryBarHeight
-        return max(3, min(5, Int(gridSpace / 32)))
+        max(3, min(5, Int((gridSpace / emojiCellWidth).rounded())))
     }
 
     private var rowHeight: CGFloat {
-        let gridSpace = availableHeight - headerHeight - categoryBarHeight
-        return max(28, gridSpace / CGFloat(rowCount))
+        max(28, gridSpace / CGFloat(rowCount))
     }
 
-    private var emojiFontSize: CGFloat { min(32, rowHeight * 0.8) }
-
-    private var gridRows: [GridItem] {
-        Array(repeating: GridItem(.fixed(rowHeight), spacing: 0), count: rowCount)
-    }
-
-    /// About 8.5 columns on screen, as on Apple's keyboard: the half column at the
-    /// edge says the grid scrolls sideways.
+    /// Eight full columns, as on Apple's keyboard.
     private var emojiCellWidth: CGFloat {
-        (availableWidth - gridLeadingInset) / 8.5
+        (availableWidth - 2 * gridSideInset) / 8
     }
+
+    /// Apple's glyph fills about two thirds of its cell.
+    private var emojiFontSize: CGFloat { min(36, min(emojiCellWidth, rowHeight) * 0.6) }
 
     // MARK: - Sections
 
@@ -86,7 +95,20 @@ struct EmojiPickerView: View {
         "flags": "Drapeaux"
     ]
 
-    private var sections: [EmojiSection] {
+    /// The bar's line icons, Apple's set as close as SF Symbols draws it.
+    private static let barIcons: [String: String] = [
+        "frequent": "clock",
+        "smileys": "face.smiling",
+        "animals": "dog",
+        "food": "carrot",
+        "activities": "soccerball",
+        "travel": "car",
+        "objects": "lightbulb",
+        "symbols": "heart",
+        "flags": "flag"
+    ]
+
+    private func buildSections() -> [EmojiSection] {
         var result: [EmojiSection] = []
         if !recentEmojis.isEmpty {
             result.append(EmojiSection(id: "frequent", title: Self.sectionTitles["frequent"] ?? "",
@@ -103,6 +125,15 @@ struct EmojiPickerView: View {
                                        icon: category.icon, emojis: category.emojis))
         }
         return result + merged
+    }
+
+    private func rebuildSections() {
+        let built = buildSections()
+        sections = built
+        gridSections = built.map { section in
+            EmojiGridView.Section(id: section.id, base: section.emojis,
+                                  shown: section.emojis.map(displayed))
+        }
     }
 
     /// The emoji as the grid shows it: with the tone last chosen for it.
@@ -125,6 +156,7 @@ struct EmojiPickerView: View {
         .onAppear {
             recentEmojis = RecentEmojis.load()
             preferredTones = RecentEmojis.allPreferredTones()
+            rebuildSections()
         }
     }
 
@@ -139,28 +171,18 @@ struct EmojiPickerView: View {
     @ViewBuilder
     private var normalMode: some View {
         let sections = self.sections
+        let gridSections = self.gridSections
 
-        // The current section's name, as Apple shows it above the grid.
-        HStack {
-            Text((sections.indices.contains(currentSectionIndex) ? sections[currentSectionIndex].title : "")
-                .uppercased())
-                .font(.system(size: 13, weight: .medium))
-                .foregroundColor(.secondary)
-                .lineLimit(1)
-            Spacer()
-        }
-        .padding(.horizontal, 8)
-        .frame(height: headerHeight)
+        searchField
+            .padding(.horizontal, searchFieldInset + 2)
+            .padding(.vertical, searchFieldInset)
 
         EmojiGridView(
-            sections: sections.map { section in
-                EmojiGridView.Section(id: section.id, base: section.emojis,
-                                      shown: section.emojis.map(displayed))
-            },
+            sections: gridSections,
             rowCount: rowCount,
             cellSize: CGSize(width: emojiCellWidth, height: rowHeight),
             fontSize: emojiFontSize,
-            leadingInset: gridLeadingInset,
+            leadingInset: gridSideInset,
             jump: jump,
             onTap: { _, shown in
                 if toneChooser != nil {
@@ -184,7 +206,8 @@ struct EmojiPickerView: View {
 
         EmojiCategoryBar(
             sections: sections.map {
-                CategoryInfo(id: $0.id, name: $0.title, icon: $0.icon, representativeEmoji: nil)
+                CategoryInfo(id: $0.id, name: $0.title, icon: Self.barIcons[$0.id] ?? $0.icon,
+                             representativeEmoji: nil)
             },
             selectedCategoryID: sections.indices.contains(currentSectionIndex) ? sections[currentSectionIndex].id : "",
             onSelectCategory: { id in
@@ -194,11 +217,45 @@ struct EmojiPickerView: View {
                 currentSectionIndex = index
                 jump = EmojiGridJump(section: index, token: (jump?.token ?? 0) + 1)
             },
-            onSearch: { isSearchActive = true },
             onDelete: onDelete,
             onDismiss: onDismiss
         )
     }
+
+    /// Apple's field above the grid: a capsule with the magnifier and the prompt. A tap
+    /// opens the search.
+    private var searchField: some View {
+        Button {
+            HapticFeedback.keyTapped()
+            // The grid is rebuilt on the way back, at its start: the bar must agree.
+            toneChooser = nil
+            jump = nil
+            currentSectionIndex = 0
+            isSearchActive = true
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 16, weight: .regular))
+                Text("Search Emoji")
+                    .font(.system(size: 17))
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(Color(.secondaryLabel))
+            .padding(.horizontal, 12)
+            .frame(height: searchFieldHeight)
+            .background(Capsule(style: .continuous).fill(Self.searchFieldFill))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// A light capsule over the keyboard's glass in light mode, a lifted grey in dark.
+    static let searchFieldFill = Color(UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor.white.withAlphaComponent(0.14)
+            : UIColor.white.withAlphaComponent(0.6)
+    })
 
     // MARK: - Skin tone chooser
 
@@ -235,6 +292,7 @@ struct EmojiPickerView: View {
                                 .onTapGesture {
                                     RecentEmojis.setPreferredTone(variant, for: chooser.base)
                                     preferredTones = RecentEmojis.allPreferredTones()
+                                    rebuildSections()
                                     toneChooser = nil
                                     insert(variant)
                                 }
@@ -258,9 +316,8 @@ struct EmojiPickerView: View {
     private var searchMode: some View {
         // Search input bar
         searchInputBar
-            .padding(.horizontal, 8)
-            .padding(.top, 2)
-            .padding(.bottom, 1)
+            .padding(.horizontal, searchFieldInset + 2)
+            .padding(.vertical, searchFieldInset)
 
         // Emoji row: recents when empty, results when searching.
         let emojiRow = searchModeEmojis
@@ -312,9 +369,9 @@ struct EmojiPickerView: View {
 
     /// Search bar for search mode with cursor.
     private var searchInputBar: some View {
-        let barWidth = availableWidth - 16 // 8pt margin each side
-        return HStack(spacing: 0) {
+        HStack(spacing: 0) {
             Image(systemName: "magnifyingglass")
+                .font(.system(size: 16, weight: .regular))
                 .foregroundColor(.secondary)
                 .padding(.trailing, 6)
 
@@ -341,16 +398,18 @@ struct EmojiPickerView: View {
             } label: {
                 Image(systemName: "xmark.circle.fill")
                     .foregroundColor(.secondary)
+                    .frame(width: 36, height: searchFieldHeight)
+                    .background(Color.black.opacity(0.001))
+                    .contentShape(Rectangle())
             }
+            .padding(.trailing, -8)
         }
+        .font(.system(size: 17))
         .lineLimit(1)
         .padding(.horizontal, 12)
-        .padding(.vertical, 5)
-        .frame(width: barWidth)
-        .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(Color(.systemGray6))
-        )
+        .frame(maxWidth: .infinity)
+        .frame(height: searchFieldHeight)
+        .background(Capsule(style: .continuous).fill(Self.searchFieldFill))
     }
 
     private var blinkingCursor: some View {

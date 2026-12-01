@@ -249,13 +249,41 @@ struct ToolbarView: View {
                 dictationBar
             }
         }
-        .padding(.horizontal, 12)
-        // Push content down so the mic ring/glow doesn't get clipped by the
-        // iOS keyboard container's native top border (~2pt separator).
-        .padding(.top, 4)
-        // 32 pt of content under the 4 pt inset: the controls' 44 pt frames overflow it
-        // by 6 pt each side, which nothing clips (the hosting view does not clip).
-        .frame(height: Self.toolbarHeight)
+        .toolbarBandLayout()
+        .frame(minHeight: Self.toolbarHeight, maxHeight: .infinity)
+    }
+
+    // MARK: - Band geometry (Alex, 1 Dec 2026: Apple's ratio, icons over « a » and « p »)
+
+    /// The bar's side inset, so the end controls' centres sit over the first and last
+    /// keys of the top row, as Apple's own end icons do. Every layout's top row is ten
+    /// equal cells, so the first key's centre is a twentieth of the width in; the end
+    /// slots are `micPillWidth` wide. Negative on a phone (−6 pt at 440 pt): the slots
+    /// overhang the edge, their glyphs do not.
+    static func sideInset(forWidth width: CGFloat) -> CGFloat {
+        width / 20 - micPillWidth / 2
+    }
+
+    /// The glass iOS draws *above* the keyboard's own view on iOS 26+, measured on the
+    /// 6.9" simulator (iOS 27.2) and matching Alex's iPhone captures: 17 pt. It is part
+    /// of the band the eye sees, though nothing of ours can draw or be touched there.
+    static var systemStripAbove: CGFloat {
+        if #available(iOS 26, *) { return 17 }
+        return 0
+    }
+
+    /// The key grid's own margin above the top row's keys (measured 5.7 pt).
+    static let gridTopInset: CGFloat = 5.7
+
+    /// The height of the controls' row, their 44 pt touch frames.
+    static let controlRowHeight: CGFloat = 44
+
+    /// Where the controls' centre goes in a bar of `height`: the middle of the band the
+    /// eye sees, from the glass's top edge to the top of the keys, as Apple centres its
+    /// own icons. Never so high that a glyph would leave the bar's top edge.
+    static func controlCentreY(inBarOfHeight height: CGFloat) -> CGFloat {
+        let bandCentre = (height + gridTopInset - systemStripAbove) / 2
+        return max(InkBarsMicButton.glyphSide / 2, bandCentre)
     }
 
     /// The bar's height, in both presentations, and the only copy of it: the
@@ -263,11 +291,7 @@ struct ToolbarView: View {
     /// voice note reader's top rows and the fan's drag offset all read this one, so
     /// they cannot drift apart.
     ///
-    /// WHY 36: on iOS 26+ the system glass behind a third-party keyboard starts at the
-    /// top of the keyboard's own view, so this band alone decides where the keyboard's
-    /// top edge sits above the key grid.
-    ///
-    /// Lot 1.11 set 48, which put Ouispr's top edge on Apple's in the 6.9" simulator
+    /// History. Lot 1.11 set 48, which put Ouispr's top edge on Apple's in the 6.9" simulator
     /// (609 pt for both, iOS 27.2). On Alex's 6.9" iPhone (lot 1.13, 29 Nov 2026, the
     /// same Messages screen with each keyboard) Ouispr's top edge still stood 12 to 15 pt
     /// above Apple's, the key rows level: the simulator has no Apple Intelligence, so its
@@ -277,12 +301,22 @@ struct ToolbarView: View {
     ///
     /// The controls keep their 44 pt frames, but a touch only reaches them inside this
     /// band: above it is the host app, below it the key grid, which lies over the bar.
-    /// Their tappable height is 36 pt (and 56 pt wide), under Apple's 44 pt: the price of
-    /// Apple's top edge, which Apple's own band pays too.
+    /// Their tappable height is the bar's (30 pt, and 56 pt wide), under Apple's 44 pt:
+    /// the price of Apple's top edge, which Apple's own band pays too.
+    ///
+    /// 30 on iOS 26+ since 1 Dec 2026 (was 36). Measured that day: iOS draws 17 pt of
+    /// glass *above* the keyboard's own view (`systemStripAbove`), so the glass does not
+    /// start at the top of our view as this comment used to say. Apple's band, edge to keys, is 52 pt on
+    /// Alex's iPhone, 0.94 of a row's pitch; Ouispr's was 58 (17 of system glass + 36 +
+    /// 5.7 of grid margin). 17 + 30 + 5.7 = 52.7. Without the glass (before iOS 26) the
+    /// bar carries the whole band itself: 47.
     ///
     /// Changing it changes the declared total (`computeKeyboardHeight` adds it to
     /// the grid) — a value, not when or how the height is declared (#166).
-    static let toolbarHeight: CGFloat = 36
+    static var toolbarHeight: CGFloat {
+        if #available(iOS 26, *) { return 30 }
+        return 47
+    }
 
     // MARK: - Presentations
 
@@ -974,29 +1008,31 @@ struct ToolbarView: View {
         .animation(.easeOut(duration: 0.15), value: pill)
     }
 
-    /// « ↺ mot » for a moment after a correction: the replacement, visible and
-    /// reversible. The accent, like the bar's other undo controls.
+    /// « ↶ mot » for a moment after a correction: the replacement, visible and
+    /// reversible. Ink, like the autocorrect undo in the suggestion bar (Alex, 1 Dec
+    /// 2026): the bar's undo controls are one family.
     private func correctedChip(original: String, correction: String) -> some View {
         Button {
             onSelectionCorrectedTap?()
         } label: {
-            HStack(spacing: 5) {
-                Image(systemName: "arrow.uturn.backward")
-                    .font(.system(size: 12, weight: .semibold))
+            HStack(spacing: 6) {
+                InkUndoArrow()
+                    .stroke(style: StrokeStyle(lineWidth: 1.65, lineCap: .round, lineJoin: .round))
+                    .frame(width: 18, height: 15)
+                    .accessibilityHidden(true)
                 Text(verbatim: "\u{00AB}\u{202F}\(original)\u{202F}\u{00BB}")
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.system(size: 15))
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
                     .truncationMode(.middle)
             }
-            .foregroundColor(.ouisprAccentText)
+            .foregroundStyle(Color.ouisprInk)
             .padding(.horizontal, 14)
-            .frame(height: iconDiameter)
-            .ouisprGlass(in: AnyShape(Capsule()))
             .frame(height: 44)
+            .background(Color.black.opacity(0.001))
             .contentShape(Rectangle())
         }
-        .buttonStyle(GlassPressStyle())
+        .buttonStyle(GlassPressStyle(pressedScale: 0.97, pressedOpacity: 0.55))
         .accessibilityIdentifier("kbd.selection.corrected")
         .accessibilityLabel(Text("Corrected to \(correction). Double-tap to restore \(original)."))
     }
@@ -1224,4 +1260,24 @@ struct ToolbarView: View {
             comment: "Keyboard panel pill in the last two days of the free Ouispr Pro trial. The number is the days left, 1 or 2."
         )
     }
+}
+
+/// Lays out a bar's row of controls in the band: centred where `ToolbarView` centres
+/// its controls, with its side insets. Shared by the toolbar, the listening screen's
+/// top row and the voice note reader's header, so ✕, ✓ and the mic land on the ☰ and
+/// the mic exactly.
+struct ToolbarBandLayout: ViewModifier {
+    func body(content: Content) -> some View {
+        GeometryReader { geo in
+            content
+                .padding(.horizontal, ToolbarView.sideInset(forWidth: geo.size.width))
+                .frame(width: geo.size.width, height: ToolbarView.controlRowHeight)
+                .position(x: geo.size.width / 2,
+                          y: ToolbarView.controlCentreY(inBarOfHeight: geo.size.height))
+        }
+    }
+}
+
+extension View {
+    func toolbarBandLayout() -> some View { modifier(ToolbarBandLayout()) }
 }

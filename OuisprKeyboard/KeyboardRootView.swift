@@ -243,7 +243,11 @@ struct KeyboardRootView: View {
             onMenuTap: { voiceNotes.openFromTap() },
             onMenuLongPress: { voiceNotes.menuLongPressRecognised() }
         )
-        .frame(height: toolbarHeight)
+        // In `.keys` the hosting view is the band above the grid, which the controller
+        // sizes to what iOS actually gave (`fitToolbarToBand`): the bar fills it so its
+        // controls stay centred. Everywhere else the bar keeps its declared height.
+        .frame(height: presentedMode == .keys ? nil : toolbarHeight)
+        .frame(maxHeight: presentedMode == .keys ? .infinity : nil)
     }
 
     /// What fills the keyboard area under the bar. `.keys` puts nothing here — the
@@ -371,7 +375,13 @@ struct KeyboardRootView: View {
                 // every presentation, and the area below it is still measured by the
                 // same `GeometryReader`s — they now measure only the area, which is
                 // what they always wanted.
-                toolbar
+                // The emoji picker takes the whole area, the bar's band included: Apple's
+                // starts with its search field at the top edge (Alex, 1 Dec 2026). The
+                // fan's gesture never spans this change — the picker opens from the
+                // grid's emoji key — so the reason above does not apply to it.
+                if presentedMode != .emoji {
+                    toolbar
+                }
                 areaBelowToolbar
             }
         }

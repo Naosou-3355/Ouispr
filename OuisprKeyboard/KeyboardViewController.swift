@@ -642,6 +642,9 @@ class KeyboardViewController: UIInputViewController {
         // where iOS imposed a different height than we asked for.
         logLayoutSnapshot(action: "viewDidAppear_settled")
 
+        isSettledOnScreen = true
+        fitToolbarToBand()
+
         // #281: record which text field we settled into. Emitted here rather than
         // from viewWillAppear because reading the proxy costs a synchronous round
         // trip to the host app, and viewWillAppear is the timing-sensitive path the
@@ -689,7 +692,53 @@ class KeyboardViewController: UIInputViewController {
                 self?.installInputViewHeightConstraint()
             }
         }
+        fitToolbarToBand()
     }
+
+    /// Whether the entry animation is over (`viewDidAppear` until `viewDidDisappear`).
+    /// The toolbar only follows the band from then on: during the entry transient the
+    /// input view is briefly ~504 pt (#92), and a toolbar sized to that would put the
+    /// ☰ and the mic mid-screen for a frame (#142).
+    private var isSettledOnScreen = false
+
+    /// The hosting view takes the height iOS actually gave the keyboard, so nothing
+    /// sits under an empty strip of glass:
+    /// - in `.keys`, the toolbar fills the whole band above the grid, and the ☰ and the
+    ///   mic stay centred in it;
+    /// - in `.emoji`, the picker reaches the top edge, its search field where Apple's is.
+    ///
+    /// WHY (Alex, 1 Dec 2026, captures): on the iPhone the band above the keys is
+    /// 58 pt, and 87 pt after a dictation, while the toolbar is 36 pt pinned to the
+    /// grid: iOS gives the keyboard more height than it declares, and every extra point
+    /// sat above the icons, which read as pushed down onto the keys. This only moves
+    /// the hosting view's *top* into space the keyboard already has; the declared
+    /// height is untouched (#166), and nothing pins the input view to its content, so
+    /// the size cannot feed back into it. The other modes keep their heights: the fan's
+    /// rows are mapped to the height it was opened with.
+    private func fitToolbarToBand() {
+        let mode = KeyboardState.shared.areaMode
+        guard mode == .keys || mode == .emoji,
+              let constraint = hostingHeightConstraint,
+              let inputHeight = inputView?.bounds.height,
+              let gridHeight = giellaKeyboard?.frame.height, gridHeight > 0 else { return }
+        let declared = mode == .keys ? toolbarHeight : toolbarHeight + gridHeight
+        let actual = mode == .keys ? inputHeight - gridHeight : inputHeight
+        // Outside the settled window, or on an absurd surplus, keep the declared height.
+        let target = isSettledOnScreen && actual <= declared + Self.maxBandSurplus
+            ? max(declared, actual) : declared
+        guard abs(constraint.constant - target) > 0.5 else { return }
+        constraint.constant = target
+        PersistentLog.log(.diagnosticProbe(
+            component: "KeyboardViewController",
+            instanceID: controllerID,
+            action: "hostingFitInput",
+            details: "mode=\(mode.rawValue) actual=\(Int(actual)) declared=\(Int(declared)) input=\(Int(inputHeight)) grid=\(Int(gridHeight))"
+        ))
+    }
+
+    /// The largest surplus the toolbar absorbs. Read on Alex's captures: about 16 pt
+    /// at rest, about 45 pt after a dictation. Anything larger is a transient.
+    private static let maxBandSurplus: CGFloat = 80
 
     /// Installs the 999-priority height constraint on kbInputView. Called once
     /// (lazy) from the first viewDidLayoutSubviews via async dispatch. Adding
@@ -755,6 +804,7 @@ class KeyboardViewController: UIInputViewController {
         // We are off screen from here on, whether or not we keep ownership below
         // (#260): a detached controller must not adopt an ownerless dictation.
         isAttached = false
+        isSettledOnScreen = false
 
         // A finger held on backspace when iOS takes the keyboard away never produces a
         // touchesEnded, and the repeat timer was cleared by nothing else (#390).

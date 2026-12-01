@@ -139,7 +139,7 @@ struct VoiceNoteReaderView: View {
 
     // MARK: - Header
 
-    /// The toolbar's band (`ToolbarView.toolbarHeight`), with its 12 pt sides and 4 pt top inset: the `✕`
+    /// The toolbar's band (`ToolbarView.toolbarHeight`, `toolbarBandLayout()`): the `✕`
     /// lands exactly on the ☰ and `Delete` exactly on the mic pill, so nothing jumps
     /// when the reader opens.
     ///
@@ -159,8 +159,7 @@ struct VoiceNoteReaderView: View {
         }
         .frame(maxWidth: .infinity)
         .overlay { pageFacts }
-        .padding(.horizontal, 12)
-        .padding(.top, 4)
+        .toolbarBandLayout()
         .frame(height: ToolbarView.toolbarHeight)
     }
 

@@ -200,6 +200,17 @@
         }
       }
     },
+    "Delete" : {
+      "comment" : "Emoji picker: the delete key's accessibility label.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Effacer"
+          }
+        }
+      }
+    },
     "Delete voice note" : {
       "comment" : "Accessibility label of the keyboard voice note reader's button that removes the note from the keyboard; it stays in the app (#639).",
       "localizations" : {
@@ -560,7 +571,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Rechercher des Emoji"
+            "value" : "Rechercher un Emoji"
           }
         }
       }

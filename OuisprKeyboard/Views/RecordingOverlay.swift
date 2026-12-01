@@ -155,9 +155,9 @@ struct RecordingOverlay: View {
 
     /// ✕ where the ☰ was, the armed mode in the middle, ✓ where the mic was.
     ///
-    /// The same paddings, height and slot widths as `ToolbarView`'s bar (12 pt sides,
-    /// 4 pt top, `ToolbarView.toolbarHeight`, 56 × 44 slots), so the bars the morph starts from sit exactly on
-    /// the mic it replaces.
+    /// The same geometry as `ToolbarView`'s bar (`toolbarBandLayout()`,
+    /// `ToolbarView.toolbarHeight`, 56 × 44 slots), so the bars the morph starts from sit
+    /// exactly on the mic it replaces.
     private var topRow: some View {
         GeometryReader { proxy in
             // From the ✓'s slot to the ✕'s: the distance the left bar flies.
@@ -172,8 +172,7 @@ struct RecordingOverlay: View {
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
         }
-        .padding(.horizontal, 12)
-        .padding(.top, 4)
+        .toolbarBandLayout()
         .frame(height: ToolbarView.toolbarHeight)
         .onAppear(perform: morph)
         // The spring after the start hold. A task, so it is cancelled with the overlay.
