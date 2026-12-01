@@ -55,7 +55,10 @@ struct EmojiGridView: UIViewRepresentable {
         layout.itemSize = cellSize
 
         let view = UICollectionView(frame: .zero, collectionViewLayout: layout)
-        view.backgroundColor = .clear
+        // Not `.clear`: a touch that lands on fully transparent pixels of the keyboard
+        // never reaches it (measured on build 68: swipes from between two emoji did
+        // nothing). The same near-transparent fill as elsewhere in the keyboard.
+        view.backgroundColor = UIColor.black.withAlphaComponent(0.001)
         view.showsHorizontalScrollIndicator = false
         view.showsVerticalScrollIndicator = false
         view.alwaysBounceHorizontal = true

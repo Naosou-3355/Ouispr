@@ -26,6 +26,9 @@ struct EmojiCategoryBar: View {
                     .foregroundColor(Color(.label))
                     .padding(.horizontal, 6)
                     .padding(.vertical, 4)
+                    .frame(maxHeight: .infinity)
+                    .background(Color.black.opacity(0.001))
+                    .contentShape(Rectangle())
             }
             .fixedSize()
 
@@ -38,6 +41,7 @@ struct EmojiCategoryBar: View {
                     .font(.system(size: 18, weight: .medium))
                     .foregroundColor(Color(.label))
                     .frame(width: 36, height: 36)
+                    .background(Color.black.opacity(0.001))
                     .contentShape(Rectangle())
             }
             .fixedSize()
@@ -67,6 +71,9 @@ struct EmojiCategoryBar: View {
                                 .fill(isSelected ? Color(.systemGray4) : Color.clear)
                         )
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        // A touch on fully transparent pixels never reaches the
+                        // keyboard; `contentShape` alone did not help (build 68).
+                        .background(Color.black.opacity(0.001))
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -86,6 +93,9 @@ struct EmojiCategoryBar: View {
                     .foregroundColor(Color(.label))
                     .padding(.horizontal, 6)
                     .padding(.vertical, 4)
+                    .frame(maxHeight: .infinity)
+                    .background(Color.black.opacity(0.001))
+                    .contentShape(Rectangle())
             }
             .fixedSize()
         }
