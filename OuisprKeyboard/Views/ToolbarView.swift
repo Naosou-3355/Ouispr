@@ -347,6 +347,12 @@ struct ToolbarView: View {
         HStack {
             if !centreSlot.evictsHamburger {
                 hamburgerButton
+            } else {
+                // The side inset is negative on a phone (the end slots overhang the
+                // edge so their glyphs land over « a » and « p »). Without the ☰, the
+                // centre content would start past the screen edge: this keeps it
+                // about 6 pt in (1.3 check, captures 04 and 06).
+                Color.clear.frame(width: Self.evictedLeadingGuard)
             }
 
             centreSlotContent
@@ -448,6 +454,7 @@ struct ToolbarView: View {
             .minimumScaleFactor(0.85)
             .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity)
+            .keepsTallContentInBar()
             // Instrumentation only (#261). "The message was assigned" and
             // "a live view put it on screen" are different facts, and only
             // the first was observable — iOS keeps several controllers
@@ -805,6 +812,7 @@ struct ToolbarView: View {
         ZStack {
             if !suggestions.isEmpty, suggestionMode != .idle {
                 HStack(spacing: 0) {
+                    Color.clear.frame(width: Self.evictedLeadingGuard)
                     SuggestionBarView(
                         suggestions: suggestions,
                         mode: suggestionMode,
@@ -954,26 +962,24 @@ struct ToolbarView: View {
             HapticFeedback.keyTapped()
             onDictationUndoTap?()
         } label: {
-            HStack(spacing: 5) {
-                Image(systemName: "arrow.uturn.backward")
-                    .font(.system(size: 13, weight: .semibold))
-
+            // Ink, like the autocorrect undo (1.3 check): the bar's undo controls are
+            // one family, and a 28 pt capsule centred in the 30 pt bar lost its top.
+            HStack(spacing: 6) {
+                InkUndoArrow()
+                    .stroke(style: StrokeStyle(lineWidth: 1.65, lineCap: .round, lineJoin: .round))
+                    .frame(width: 18, height: 15)
+                    .accessibilityHidden(true)
                 Text("Undo")
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.system(size: 15))
                     .lineLimit(1)
             }
-            .foregroundColor(.ouisprAccentText)
-            .padding(.horizontal, 14)
-            .frame(height: iconDiameter)
-            .background(
-                Capsule().fill(Color.ouisprAccent.opacity(0.12))
-            )
-            // The capsule is what the eye sees, the 44 pt frame is what a finger hits
-            // (#241: targets under 44 pt cost seconds per attempt on device).
+            .foregroundStyle(Color.ouisprInk)
+            .padding(.horizontal, 10)
             .frame(height: 44)
+            .background(Color.black.opacity(0.001))
             .contentShape(Rectangle())
         }
-        .buttonStyle(GlassPressStyle())
+        .buttonStyle(GlassPressStyle(pressedScale: 0.97, pressedOpacity: 0.55))
         .accessibilityLabel(Text("Undo dictation insertion"))
     }
 
@@ -1060,18 +1066,18 @@ struct ToolbarView: View {
             // « Mémoriser » with the book since lot 1.0: the same words and glyph as
             // the strip's right cell, so the action reads the same with or without a
             // correction beside it.
+            // Ink without the glass capsule (1.3 check, capture 05): the 28 pt capsule
+            // centred in the 30 pt bar lost its top edge, and the label now reads
+            // exactly like the strip's right cell.
             MemorizeLabel(isMemorized: isAdded)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
-            .padding(.horizontal, 14)
-            .frame(height: iconDiameter)
-            .ouisprGlass(in: AnyShape(Capsule()))
-            // The capsule is what the eye sees, the 44 pt frame is what a finger hits
-            // (#241: targets under 44 pt cost seconds per attempt on device).
+            .padding(.horizontal, 10)
             .frame(height: 44)
+            .background(Color.black.opacity(0.001))
             .contentShape(Rectangle())
         }
-        .buttonStyle(GlassPressStyle())
+        .buttonStyle(GlassPressStyle(pressedScale: 0.97, pressedOpacity: 0.55))
         .accessibilityIdentifier(isAdded ? "kbd.vocabulary.added" : "kbd.vocabulary.add")
         .accessibilityLabel(isAdded
             ? Text("\(term) memorized. Double-tap to undo.")
@@ -1104,6 +1110,7 @@ struct ToolbarView: View {
             .padding(.horizontal, 12)
             .frame(maxWidth: .infinity, minHeight: iconDiameter)
             .background(Capsule().fill(Color.ouisprAccent.opacity(0.12)))
+            .keepsTallContentInBar()
             .frame(height: 44)
             .contentShape(Rectangle())
         }
@@ -1180,6 +1187,10 @@ struct ToolbarView: View {
     /// Kept in sync by hand: the mic owns these numbers, this is a deliberate
     /// visual echo of them, not a shared constant to be refactored away.
     private static let micPillWidth: CGFloat = 56
+
+    /// Space before the centre content when the ☰ is evicted: cancels the negative
+    /// side inset (−6 to −9 pt from 440 to 375 pt wide) and leaves about 6 pt.
+    private static let evictedLeadingGuard: CGFloat = 14
 
     /// Height of the bar's capsule controls (the vocabulary pill, the correction cells).
     ///
@@ -1280,4 +1291,10 @@ struct ToolbarBandLayout: ViewModifier {
 
 extension View {
     func toolbarBandLayout() -> some View { modifier(ToolbarBandLayout()) }
+
+    /// For content up to about 32 pt tall (two `.caption` lines) inside the 44 pt
+    /// control row: the row is centred about 10 pt below the bar's top edge, so such
+    /// content would start above it and lose its top. Pushing it down 12 pt puts its
+    /// top on the edge; its bottom stays above the keys.
+    func keepsTallContentInBar() -> some View { padding(.top, 12) }
 }

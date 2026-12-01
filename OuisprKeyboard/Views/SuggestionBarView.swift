@@ -95,6 +95,12 @@ struct SuggestionBarView: View {
                 .font(.system(size: 15))
                 .fontWeight(fontWeight(at: index))
                 .foregroundColor(Color(.label))
+                // A long word shrinks a little, then truncates in the middle, and
+                // never touches the dividers (1.3 check, capture 03).
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .truncationMode(.middle)
+                .padding(.horizontal, 6)
         }
     }
 
@@ -117,6 +123,7 @@ struct SuggestionBarView: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
         }
+        .padding(.horizontal, 6)
         .foregroundStyle(Color.ouisprInk)
         .opacity(undoPulseActive ? 0.35 : 1)
         .frame(maxWidth: .infinity)

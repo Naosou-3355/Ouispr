@@ -78,7 +78,9 @@ struct EmojiPickerView: View {
     }
 
     /// Apple's glyph fills about two thirds of its cell.
-    private var emojiFontSize: CGFloat { min(36, min(emojiCellWidth, rowHeight) * 0.6) }
+    /// Capped at 32 pt (1.3 check): measured on the 6.9" simulator, glyphs drawn at
+    /// 32.4 pt took 112 KB each in CoreText's cache, against 48 KB at 32 pt or less.
+    private var emojiFontSize: CGFloat { min(32, min(emojiCellWidth, rowHeight) * 0.6) }
 
     // MARK: - Sections
 
