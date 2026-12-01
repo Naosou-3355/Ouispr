@@ -682,6 +682,7 @@ private struct MiniSearchKeyboard: View, Equatable {
                 .clipShape(RoundedRectangle(cornerRadius: MiniKeyButton.cornerRadius, style: .continuous))
                 .padding(.horizontal, gap / 2)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignment)
+                .background(Color.black.opacity(0.001))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -701,6 +702,7 @@ private struct MiniSearchKeyboard: View, Equatable {
                 .clipShape(RoundedRectangle(cornerRadius: MiniKeyButton.cornerRadius, style: .continuous))
                 .padding(.horizontal, gap / 2)
                 .frame(maxHeight: .infinity)
+                .background(Color.black.opacity(0.001))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -763,6 +765,8 @@ private struct MiniKeyButton: View {
                 .background(KeyMetrics.letterKeyColor)
                 .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
                 .frame(width: cellWidth, height: pitch)
+                // A clear area gets no touches in a keyboard extension: near-clear does.
+                .background(Color.black.opacity(0.001))
                 .contentShape(Rectangle())
         }
         .buttonStyle(MiniKeyButtonStyle(label: label, height: height))
