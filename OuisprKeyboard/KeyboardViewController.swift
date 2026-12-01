@@ -807,8 +807,7 @@ class KeyboardViewController: UIInputViewController {
         // viewWillAppear re-subscribes on reattach.
         areaModeCancellable?.cancel()
         areaModeCancellable = nil
-        emojiSearchCancellable?.cancel()
-        emojiSearchCancellable = nil
+        emojiSearchCancellable = nil // Releasing an AnyCancellable cancels it.
 
         // Issue #142: skip registerControllerDisappearance during an active
         // dictation session. iOS calls viewDidDisappear on the keyboard right
@@ -1050,10 +1049,7 @@ class KeyboardViewController: UIInputViewController {
                 self?.applyAreaMode(mode)
             }
         // Same lifecycle and the same synchronous delivery, for the same reasons.
-        emojiSearchCancellable = EmojiSearchState.shared.publisher
-            .sink { [weak self] _ in
-                self?.applyEmojiSearchHeight()
-            }
+        emojiSearchCancellable = observeEmojiSearch()
     }
 
     /// React to a keyboard-area mode change: check that we are the controller
@@ -1557,6 +1553,11 @@ extension KeyboardViewController {
     /// The height to declare: the computed one, plus the search's row while it shows.
     func declaredKeyboardHeight() -> CGFloat {
         computeKeyboardHeight() + emojiSearchExtraHeight
+    }
+
+    /// The subscription that applies each change, synchronously.
+    func observeEmojiSearch() -> AnyCancellable {
+        EmojiSearchState.shared.publisher.sink { [weak self] _ in self?.applyEmojiSearchHeight() }
     }
 
     /// Applies the search's growth or its end, in the same turn as the change.
