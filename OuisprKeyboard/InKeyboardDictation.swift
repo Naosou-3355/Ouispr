@@ -583,12 +583,12 @@ extension KeyboardState {
         }
     }
 
-    /// Today's path for a tap nobody in the background took: open OuisprApp to record,
-    /// or on its preparation screen when its model is not ready. Called by the 500 ms
-    /// fallback of `KeyboardState.startRecording` and by the safety net above.
     /// How long after one opening another is taken for the same tap.
     static let fallbackOpenWindow: TimeInterval = 3
 
+    /// Today's path for a tap nobody in the background took: open OuisprApp to record,
+    /// or on its preparation screen when its model is not ready. Called by the 500 ms
+    /// fallback of `KeyboardState.startRecording` and by the safety net above.
     func fallBackToOpeningApp(reason: String) {
         if let deferral = preparationDeferral() {
             forceResetToIdle()
@@ -622,5 +622,7 @@ extension KeyboardState {
 }
 
 /// When the keyboard last opened OuisprApp to record. File scope because the extension
-/// above cannot store it; read and written on the main thread only.
-@MainActor private var lastFallbackOpenAt: Date?
+/// above cannot store it. Not `@MainActor`: `KeyboardState` is not isolated, so the
+/// compiler cannot check it; its callers (the 500 ms fallback and the safety net) run on
+/// the main thread, like every other `KeyboardState` write.
+private var lastFallbackOpenAt: Date?
