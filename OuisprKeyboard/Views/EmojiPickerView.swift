@@ -344,6 +344,7 @@ struct EmojiPickerView: View {
                 .padding(.horizontal, 4)
             }
             .frame(height: 38)
+            .withoutScrollEdgeBlur()
         }
 
         Spacer(minLength: 0)
@@ -620,5 +621,19 @@ private struct MiniKeyButtonStyle: ButtonStyle {
                 },
                 alignment: .top
             )
+    }
+}
+
+private extension View {
+    /// iOS 26 blurs a scroll view's content near the screen's top edge. The results
+    /// row now sits there (the toolbar is hidden in emoji mode), and its emoji came out
+    /// smeared (1.3 check, captures 15 and 16; absent from 69).
+    @ViewBuilder
+    func withoutScrollEdgeBlur() -> some View {
+        if #available(iOS 26, *) {
+            scrollEdgeEffectHidden(true, for: .all)
+        } else {
+            self
+        }
     }
 }

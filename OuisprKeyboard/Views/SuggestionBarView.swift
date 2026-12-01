@@ -121,9 +121,11 @@ struct SuggestionBarView: View {
             Text(verbatim: "\u{00AB}\u{202F}\(word)\u{202F}\u{00BB}")
                 .font(.system(size: 15))
                 .lineLimit(1)
+                // Shrinks before it truncates: « Comtessr » came out « Co…essr »
+                // with room to spare (1.3 check, capture 03).
+                .minimumScaleFactor(0.75)
                 .truncationMode(.middle)
         }
-        .padding(.horizontal, 6)
         .foregroundStyle(Color.ouisprInk)
         .opacity(undoPulseActive ? 0.35 : 1)
         .frame(maxWidth: .infinity)

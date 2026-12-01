@@ -43,6 +43,10 @@ struct EmojiCategoryBar: View {
                         onSelectCategory(section.id)
                     } label: {
                         Image(systemName: section.icon)
+                            // Line icons in both themes: the smiley came out filled
+                            // in dark mode (1.3 check, captures 22 to 24).
+                            .symbolVariant(.none)
+                            .symbolRenderingMode(.monochrome)
                             .font(.system(size: 19, weight: .regular))
                             .foregroundStyle(isSelected ? Color(.label) : Color(.secondaryLabel))
                             .frame(width: discDiameter, height: discDiameter)

@@ -1277,6 +1277,27 @@ struct ToolbarView: View {
 /// its controls, with its side insets. Shared by the toolbar, the listening screen's
 /// top row and the voice note reader's header, so ✕, ✓ and the mic land on the ☰ and
 /// the mic exactly.
+/// Centres its one subview, unless that would put its top above `topGuard`: then it
+/// sits just under it. `topGuard` is where the bar's top edge falls in the 44 pt
+/// control row (22 − the control centre, about 12 pt).
+struct TopEdgeSafeLayout: Layout {
+    var topGuard: CGFloat = 12
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let child = subviews.first else { return .zero }
+        let size = child.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+        return CGSize(width: proposal.width ?? size.width, height: max(size.height, proposal.height ?? 0))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let child = subviews.first else { return }
+        let size = child.sizeThatFits(ProposedViewSize(width: bounds.width, height: nil))
+        let centreY = max(bounds.midY, bounds.minY + topGuard + size.height / 2)
+        child.place(at: CGPoint(x: bounds.midX, y: centreY), anchor: .center,
+                    proposal: ProposedViewSize(width: bounds.width, height: size.height))
+    }
+}
+
 struct ToolbarBandLayout: ViewModifier {
     func body(content: Content) -> some View {
         GeometryReader { geo in
@@ -1293,8 +1314,9 @@ extension View {
     func toolbarBandLayout() -> some View { modifier(ToolbarBandLayout()) }
 
     /// For content up to about 32 pt tall (two `.caption` lines) inside the 44 pt
-    /// control row: the row is centred about 10 pt below the bar's top edge, so such
-    /// content would start above it and lose its top. Pushing it down 12 pt puts its
-    /// top on the edge; its bottom stays above the keys.
-    func keepsTallContentInBar() -> some View { padding(.top, 12) }
+    /// control row: the row is centred about 10 pt below the bar's top edge, so tall
+    /// content would start above it and lose its top. It stays centred with the icons
+    /// while it fits, and only moves down as far as it must (1.3 check: one line sat
+    /// 6 pt low with a fixed shift).
+    func keepsTallContentInBar() -> some View { TopEdgeSafeLayout { self } }
 }
