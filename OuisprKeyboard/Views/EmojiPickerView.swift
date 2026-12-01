@@ -323,7 +323,9 @@ struct EmojiPickerView: View {
     // 39 pt tall, 14 pt below the top, 9 pt from the sides, a round 39 pt button beside
     // it; the results in one row; the letters at their full size underneath, the
     // keyboard having grown by one row to hold them (KeyboardViewController).
-    private let searchTopInset: CGFloat = 14
+    /// 4 pt: iOS already draws its own strip above the keyboard (1.4 audit: the field
+    /// sat 31 pt below the top with 14, against Apple's 10).
+    private let searchTopInset: CGFloat = 4
     private let searchBarHeight: CGFloat = 39
     private let searchSideInset: CGFloat = 9
 
@@ -347,7 +349,7 @@ struct EmojiPickerView: View {
             searchInputBar
             Button {
                 HapticFeedback.keyTapped()
-                isSearchActive = false
+                closeSearch()
             } label: {
                 Image(systemName: "xmark")
                     .font(.system(size: 16, weight: .medium))
@@ -378,8 +380,10 @@ struct EmojiPickerView: View {
                                 insert(emoji)
                             } label: {
                                 Text(emoji)
-                                    // Capped at 32 pt for CoreText's cache (1.3 check).
-                                    .font(.system(size: min(32, rowHeight * 0.7)))
+                                    // Apple's results are about 35 pt (1.4 audit: 26 at
+                                    // 32 pt). Only this row of 30 is drawn this big, so
+                                    // CoreText's cache stays small (1.3 check).
+                                    .font(.system(size: min(40, rowHeight * 0.9)))
                                     .frame(width: searchResultWidth, height: rowHeight)
                             }
                         }
@@ -397,7 +401,11 @@ struct EmojiPickerView: View {
             onCharacter: { searchText.append($0) },
             onDelete: { if !searchText.isEmpty { searchText.removeLast() } },
             onSpace: { searchText.append(" ") },
-            onDone: { isSearchActive = false }
+            // Apple's return goes back to the letters, not to the grid (1.4 audit).
+            onDone: {
+                closeSearch()
+                onDismiss()
+            }
         ))
         .frame(height: 4 * searchKeyPitch)
         .onChange(of: searchText) { newValue in
@@ -414,6 +422,13 @@ struct EmojiPickerView: View {
                 filteredEmojis = results
             }
         }
+    }
+
+    /// Apple's search opens empty each time (1.4 audit).
+    private func closeSearch() {
+        searchText = ""
+        filteredEmojis = []
+        isSearchActive = false
     }
 
     /// Search bar for search mode with cursor.
@@ -549,7 +564,10 @@ private struct ToneChooser {
 
 /// The emoji search's letters, at the main keyboard's size and spacing (item 13):
 /// the pitch of its rows, 6 pt between keys, AZERTY's third row framed by shift and
-/// delete, and Apple's bottom row: 123, space, a blue return that closes the search.
+/// delete, and Apple's bottom row: 123, space, a blue return.
+///
+/// Each key takes the touches of its whole cell, the gaps around it included, as the
+/// main keyboard's do (1.4 audit: a tap between « x » and « c » typed nothing).
 /// Equatable so a change of the search text does not redraw it.
 private struct MiniSearchKeyboard: View, Equatable {
     let pitch: CGFloat
@@ -572,6 +590,8 @@ private struct MiniSearchKeyboard: View, Equatable {
     /// The grid's 3.5 pt row inset plus its 3 pt key margin, and the half point left.
     private let sideInset: CGFloat = 7
     private var letterWidth: CGFloat { (width - 2 * sideInset - 9 * gap) / 10 }
+    /// Apple's shift and delete: 50 pt beside 37.6 pt letters at 440 pt.
+    private var modifierWidth: CGFloat { (letterWidth * 1.33).rounded() }
     /// Apple's 123 and return keys: 102 pt on a 440 pt screen.
     private var bottomKeyWidth: CGFloat { width * 102 / 440 }
 
@@ -607,11 +627,11 @@ private struct MiniSearchKeyboard: View, Equatable {
     var body: some View {
         VStack(spacing: 0) {
             ForEach(Array(rows.enumerated()), id: \.offset) { rowIndex, row in
-                HStack(spacing: gap) {
+                HStack(spacing: 0) {
                     if rowIndex == 2 { shiftKey }
                     ForEach(row, id: \.self) { key in
                         let shown = isShifted && !showsDigits ? key.uppercased() : key
-                        MiniKeyButton(label: shown, width: letterWidth, height: keyHeight) {
+                        MiniKeyButton(label: shown, width: letterWidth, cellWidth: letterWidth + gap, height: keyHeight, pitch: pitch) {
                             HapticFeedback.keyTapped()
                             AudioServicesPlaySystemSound(1104)
                             onCharacter(shown)
@@ -620,17 +640,19 @@ private struct MiniSearchKeyboard: View, Equatable {
                     }
                     if rowIndex == 2 { deleteKey }
                 }
+                // A short row's ends take the touches up to the edges.
                 .frame(maxWidth: .infinity)
                 .frame(height: pitch)
+                .contentShape(Rectangle())
             }
             bottomRow
                 .frame(height: pitch)
         }
-        .padding(.horizontal, sideInset)
+        .padding(.horizontal, sideInset - gap / 2)
     }
 
     private var shiftKey: some View {
-        modifierKey(systemName: isShifted ? "shift.fill" : "shift", sound: 1156) {
+        modifierKey(systemName: isShifted ? "shift.fill" : "shift", sound: 1156, alignment: .leading) {
             isShifted.toggle()
         }
         .opacity(showsDigits ? 0 : 1)
@@ -639,11 +661,14 @@ private struct MiniSearchKeyboard: View, Equatable {
     }
 
     private var deleteKey: some View {
-        modifierKey(systemName: "delete.backward", sound: 1155, action: onDelete)
+        modifierKey(systemName: "delete.backward", sound: 1155, alignment: .trailing, action: onDelete)
             .accessibilityLabel(Text("Supprimer"))
     }
 
-    private func modifierKey(systemName: String, sound: SystemSoundID, action: @escaping () -> Void) -> some View {
+    /// Shift and delete keep Apple's width and take every touch between them and the
+    /// letters.
+    private func modifierKey(systemName: String, sound: SystemSoundID, alignment: Alignment,
+                             action: @escaping () -> Void) -> some View {
         Button {
             HapticFeedback.keyTapped()
             AudioServicesPlaySystemSound(sound)
@@ -652,63 +677,67 @@ private struct MiniSearchKeyboard: View, Equatable {
             Image(systemName: systemName)
                 .font(.system(size: 18))
                 .foregroundColor(Color(.label))
-                .frame(maxWidth: .infinity)
-                .frame(height: keyHeight)
+                .frame(width: modifierWidth, height: keyHeight)
                 .background(KeyMetrics.letterKeyColor)
                 .clipShape(RoundedRectangle(cornerRadius: MiniKeyButton.cornerRadius, style: .continuous))
+                .padding(.horizontal, gap / 2)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignment)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func bottomKey<Label: View>(width keyWidth: CGFloat?, sound: SystemSoundID,
+                                        action: @escaping () -> Void,
+                                        @ViewBuilder label: () -> Label) -> some View {
+        Button {
+            HapticFeedback.keyTapped()
+            AudioServicesPlaySystemSound(sound)
+            action()
+        } label: {
+            label()
+                .frame(width: keyWidth, height: keyHeight)
+                .frame(maxWidth: keyWidth == nil ? .infinity : nil)
+                .clipShape(RoundedRectangle(cornerRadius: MiniKeyButton.cornerRadius, style: .continuous))
+                .padding(.horizontal, gap / 2)
+                .frame(maxHeight: .infinity)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
 
     private var bottomRow: some View {
-        HStack(spacing: gap) {
-            Button {
-                HapticFeedback.keyTapped()
-                AudioServicesPlaySystemSound(1156)
+        HStack(spacing: 0) {
+            bottomKey(width: bottomKeyWidth, sound: 1156, action: {
                 showsDigits.toggle()
                 isShifted = false
-            } label: {
+            }, label: {
                 Text(showsDigits ? "ABC" : "123")
                     .font(.system(size: 16))
                     .foregroundColor(Color(.label))
-                    .frame(width: bottomKeyWidth, height: keyHeight)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(KeyMetrics.letterKeyColor)
-                    .clipShape(RoundedRectangle(cornerRadius: MiniKeyButton.cornerRadius, style: .continuous))
-            }
-            .buttonStyle(.plain)
+            })
 
-            Button {
-                HapticFeedback.keyTapped()
-                AudioServicesPlaySystemSound(1156)
-                onSpace()
-            } label: {
+            bottomKey(width: nil, sound: 1156, action: onSpace, label: {
                 KeyMetrics.letterKeyColor
-                    .frame(maxWidth: .infinity)
-                    .frame(height: keyHeight)
-                    .clipShape(RoundedRectangle(cornerRadius: MiniKeyButton.cornerRadius, style: .continuous))
-            }
-            .buttonStyle(.plain)
+            })
             .accessibilityLabel(Text("espace"))
 
-            Button {
-                HapticFeedback.keyTapped()
-                AudioServicesPlaySystemSound(1156)
-                onDone()
-            } label: {
+            bottomKey(width: bottomKeyWidth, sound: 1156, action: onDone, label: {
                 Image(systemName: "checkmark")
                     .font(.system(size: 18, weight: .semibold))
                     .foregroundColor(.white)
-                    .frame(width: bottomKeyWidth, height: keyHeight)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Color(.systemBlue))
-                    .clipShape(RoundedRectangle(cornerRadius: MiniKeyButton.cornerRadius, style: .continuous))
-            }
-            .buttonStyle(.plain)
+            })
             .accessibilityLabel(Text("Terminé"))
         }
     }
 }
 
-/// A single key in the mini search keyboard with press popup.
+/// A single key in the mini search keyboard with press popup. The key is drawn at its
+/// width and takes the touches of its whole cell.
 /// Uses a lightweight ButtonStyle instead of DragGesture for better performance.
 private struct MiniKeyButton: View {
     /// The grid's corner radius on iOS 26 (Theme), 8 pt before.
@@ -719,7 +748,9 @@ private struct MiniKeyButton: View {
 
     let label: String
     let width: CGFloat
+    let cellWidth: CGFloat
     let height: CGFloat
+    let pitch: CGFloat
     let action: () -> Void
 
     var body: some View {
@@ -731,6 +762,8 @@ private struct MiniKeyButton: View {
                 .frame(width: width, height: height)
                 .background(KeyMetrics.letterKeyColor)
                 .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
+                .frame(width: cellWidth, height: pitch)
+                .contentShape(Rectangle())
         }
         .buttonStyle(MiniKeyButtonStyle(label: label, height: height))
     }

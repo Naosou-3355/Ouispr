@@ -1542,12 +1542,13 @@ extension KeyboardViewController {
 /// reappearance cannot leave the keyboard grown or shrunk. Leaving the picker resets
 /// the search before the new mode's layout runs (`KeyboardState.areaMode`).
 extension KeyboardViewController {
-    /// Apple's growth measured at 440 pt: 63 pt, one 56 pt row and 7 pt.
+    /// Apple grows by 53 pt at 440 and at 375 pt (1.4 audit, measured on screen; the 63
+    /// first read off captures was 10 pt too much).
     var emojiSearchExtraHeight: CGFloat {
         guard EmojiSearchState.shared.isActive, KeyboardState.shared.areaMode == .emoji,
               traitCollection.userInterfaceIdiom == .phone,
               traitCollection.verticalSizeClass != .compact else { return 0 }
-        return (EmojiSearchState.shared.letterRowPitch + 7).rounded()
+        return 53
     }
 
     /// The height to declare: the computed one, plus the search's row while it shows.

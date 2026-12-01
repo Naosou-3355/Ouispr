@@ -362,18 +362,24 @@ enum KeyboardLayouts {
         // A web address or search field gets « . » (and « / » for an address) beside the
         // space bar, as on Apple's keyboard; the space bar gives up their width.
         let field = HostFieldKeys.current
-        var extras: [KeyDefinition] = []
-        if field.addsSlash { extras.append(KeyDefinition(type: .input(key: "/", alternate: nil), size: CGSize(width: 1.0, height: 1))) }
-        if field.addsDot { extras.append(KeyDefinition(type: .input(key: ".", alternate: nil), size: CGSize(width: 1.0, height: 1))) }
         // Return 2.5 units (1.3 audit: 81 pt wide against Apple's 102 at 440 pt); the
         // space bar gives up the half unit.
-        let spaceWidth = (needsGlobe ? 3.5 : 5.0) - CGFloat(extras.count)
+        let middleWidth: CGFloat = needsGlobe ? 3.5 : 5.0
         row.append(contentsOf: [
             KeyDefinition(type: .symbols, size: CGSize(width: sideKeyWidth, height: 1)),
-            KeyDefinition(type: .input(key: emojiKeyGlyph, alternate: nil), size: CGSize(width: sideKeyWidth, height: 1)),
-            KeyDefinition(type: .spacebar(name: lang.spaceName), size: CGSize(width: spaceWidth, height: 1))
+            KeyDefinition(type: .input(key: emojiKeyGlyph, alternate: nil), size: CGSize(width: sideKeyWidth, height: 1))
         ])
-        row.append(contentsOf: extras)
+        if field.addsSlash {
+            // A web address field: Apple's « . », « / » and « .fr » in place of the space
+            // bar, which an address never holds (1.4 audit).
+            row.append(contentsOf: [".", "/", ".fr"].map {
+                KeyDefinition(type: .input(key: $0, alternate: nil), size: CGSize(width: middleWidth / 3, height: 1))
+            })
+        } else {
+            let dotWidth: CGFloat = field.addsDot ? 1.0 : 0
+            row.append(KeyDefinition(type: .spacebar(name: lang.spaceName), size: CGSize(width: middleWidth - dotWidth, height: 1)))
+            if field.addsDot { row.append(KeyDefinition(type: .input(key: ".", alternate: nil), size: CGSize(width: dotWidth, height: 1))) }
+        }
         row.append(KeyDefinition(type: .returnkey(name: lang.returnName), size: CGSize(width: 2.5, height: 1)))
         return row
     }

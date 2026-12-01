@@ -494,6 +494,16 @@ final internal class GiellaKeyboardView: UIView,
             ).enable(priority: .required)
         }
 
+        // The popup grows inward from its key, so its letter sits over the key (1.4
+        // audit). Above the centring (750), below the screen-edge clamps (required).
+        if let overlay = overlays.first?.value, let ghost = ghostKeyView,
+           let controller = longpressController as? LongPressOverlayController, !shouldUseiPadLayout {
+            let edge = controller.growsLeftward
+                ? overlay.rightAnchor.constraint(equalTo: ghost.rightAnchor)
+                : overlay.leftAnchor.constraint(equalTo: ghost.leftAnchor)
+            edge.enable(priority: UILayoutPriority(760))
+        }
+
         overlayContentView.subviews.forEach { $0.removeFromSuperview() }
         overlayContentView.addSubview(contentView)
         contentView.setContentCompressionResistancePriority(.required, for: .vertical)
@@ -947,16 +957,22 @@ final internal class GiellaKeyboardView: UIView,
             currentlyLongpressedKey = key
             switch key.type {
             case let .input(string, _):
-                guard let longpressValues = longpressKeys(for: string),
+                guard var longpressValues = longpressKeys(for: string),
                     longpressGestureRecognizer.state == .began else {
                         break
                 }
+                // The letter at the popup's end nearest the finger (1.4 audit): a key in
+                // the right half opens its popup leftward, so its list is reversed.
+                let keyMidX = collectionView.cellForItem(at: indexPath)?.frame.midX ?? 0
+                let growsLeftward = !shouldUseiPadLayout && keyMidX > collectionView.bounds.midX
+                if growsLeftward { longpressValues.reverse() }
                 let longpressController = LongPressOverlayController(
                     key: key,
                     page: page,
                     theme: theme,
                     longpressValues: longpressValues,
-                    startsOnFirstValue: true)
+                    baseIndex: shouldUseiPadLayout ? nil : (growsLeftward ? longpressValues.count - 1 : 0),
+                    growsLeftward: growsLeftward)
                 longpressController.delegate = self
 
                 self.longpressController = longpressController

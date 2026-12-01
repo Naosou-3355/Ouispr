@@ -146,24 +146,26 @@ class LongPressOverlayController: NSObject,
     weak var delegate: LongPressOverlayDelegate?
     private let labelFont: UIFont
 
-    /// Accent popups start on their first value, the letter itself, and keep it until
-    /// the finger really moves: a hold released in place types the letter, as on
-    /// Apple's keyboard. Before (1.3 audit), the selection was read under the finger
-    /// at once, so a hold typed « è » for « e », or nothing at all for « c ».
-    private let startsOnFirstValue: Bool
+    /// Accent popups (1.4): the letter itself sits at `baseIndex`, the end of the
+    /// popup nearest the finger, and is selected first. A hold released in place types
+    /// it; then the selection moves one accent per sideways step from where the finger
+    /// went down, as on Apple's keyboard, and a move up or away from the accents keeps
+    /// the letter. Before (1.4 audit), past 12 pt the selection jumped to whatever lay
+    /// under the finger: « o » slid 15 pt typed « ø », « e » slid up typed « è ».
+    /// nil keeps the vendored behaviour (keyboard-mode popups).
+    private let baseIndex: Int?
 
-    /// How far the finger travels before the selection follows it.
-    private static let selectionDeadZone: CGFloat = 12
-
-    /// Once the finger has left the dead zone, the selection follows it for good.
-    private var hasLeftDeadZone = false
+    /// Whether the popup grows leftward from its key (a key in the right half), its
+    /// values then listed from the far end to the letter.
+    let growsLeftward: Bool
 
     init(key: KeyDefinition, page: KeyboardPage, theme: Theme, longpressValues: [KeyDefinition],
-         startsOnFirstValue: Bool = false) {
+         baseIndex: Int? = nil, growsLeftward: Bool = false) {
         self.key = key
         self.theme = theme
         self.longpressValues = longpressValues
-        self.startsOnFirstValue = startsOnFirstValue
+        self.baseIndex = baseIndex
+        self.growsLeftward = growsLeftward
         switch page {
         case .normal:
             labelFont = theme.popupLongpressLowerKeyFont
@@ -266,12 +268,15 @@ class LongPressOverlayController: NSObject,
     }
 
     private func pointUpdated(_ point: CGPoint) {
-        if startsOnFirstValue, !hasLeftDeadZone, let baseline = baselinePoint {
-            if hypot(point.x - baseline.x, point.y - baseline.y) < Self.selectionDeadZone {
-                selectedKey = longpressValues.first
-                return
-            }
-            hasLeftDeadZone = true
+        if let baseIndex, longpressValues.indices.contains(baseIndex),
+           longpressValues.count <= theme.popupLongpressKeysPerRow, let baseline = baselinePoint {
+            // One step per cell, the first taken at 40 % of a cell (Apple: 15 pt).
+            let step = max(1, delegate?.longpressKeySize().width ?? 30)
+            let dx = point.x - baseline.x
+            let steps = Int((abs(dx) + 0.6 * step) / step) * (dx < 0 ? -1 : 1)
+            let index = min(max(baseIndex + steps, 0), longpressValues.count - 1)
+            selectedKey = longpressValues[index]
+            return
         }
         let cellSize = delegate?.longpressKeySize() ?? CGSize(width: 20, height: 30.0)
         let bigFrame = delegate!.longpressFrameOfReference()
