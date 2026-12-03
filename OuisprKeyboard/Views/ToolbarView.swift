@@ -256,13 +256,24 @@ struct ToolbarView: View {
     // MARK: - Band geometry (Alex, 1 Dec 2026: Apple's ratio, icons over « a » and « p »)
 
     /// The bar's side inset, so the end controls' centres sit over the first and last
-    /// keys of the top row, as Apple's own end icons do. Every layout's top row is ten
-    /// equal cells, so the first key's centre is a twentieth of the width in; the end
-    /// slots are `micPillWidth` wide. Negative on a phone (−6 pt at 440 pt): the slots
-    /// overhang the edge, their glyphs do not.
+    /// keys of the top row, as Apple's own end icons do, `endNudge` further in. Every
+    /// layout's top row is ten equal cells, so the first key's centre is a twentieth of
+    /// the width in; the end slots are `micPillWidth` wide. Negative on a phone (−3 pt at
+    /// 440 pt): the slots overhang the edge, their glyphs do not.
     static func sideInset(forWidth width: CGFloat) -> CGFloat {
-        width / 20 - micPillWidth / 2
+        width / 20 - micPillWidth / 2 + endNudge
     }
+
+    /// How far inside the first and last keys' centres the end controls sit: 3 pt.
+    ///
+    /// Alex, 3 Dec 2026: the ☰ and the mic « légèrement plus grandes » (22 pt, was 20),
+    /// with more even margins. Bigger in the same place, their ink came closer to the
+    /// keyboard's rounded corner where iOS draws no strip above the bar (1.4 to 2.3 pt
+    /// clear from 375 to 440 pt wide, computed with the corner's ~28 pt radius). 3 pt in
+    /// gives 3.2 to 4.8 pt, more than the 20 pt glyphs had, the ✓ of the listening screen
+    /// included, and brings the side margin (≈17 pt at 440) between the ones under the
+    /// glyphs (≈14) and above them (≈23). Still over « a » and « p »: 3 pt of a 40 pt key.
+    static let endNudge: CGFloat = 3
 
     /// The glass iOS draws *above* the keyboard's own view on iOS 26+, measured on the
     /// 6.9" simulator (iOS 27.2) and matching Alex's iPhone captures: 17 pt. It is part
@@ -788,12 +799,24 @@ struct ToolbarView: View {
         .padding(.leading, 6)
         .frame(maxWidth: .infinity)
         .onAppear {
+            // Reduce Motion: the hint stays still (audit of 3 Dec 2026). An endless slow
+            // drift is exactly the motion that setting asks to stop; the arrow alone still
+            // says where to look.
+            guard !reduceMotion else { return }
             // Assigned inside the animation and never reset: the hint has no other
             // states, so there is nothing here to cancel and stack the way
             // `AnimatedMicButton` has to.
             withAnimation(.easeInOut(duration: 2).repeatForever(autoreverses: true)) {
                 hintDrift = 3
             }
+        }
+        .onChange(of: reduceMotion) { _, isReduced in
+            // Turned on while the hint drifts: a non-animated assignment replaces the
+            // endless animation and parks the hint.
+            guard isReduced else { return }
+            var still = Transaction()
+            still.disablesAnimations = true
+            withTransaction(still) { hintDrift = 0 }
         }
     }
 
@@ -1213,8 +1236,9 @@ struct ToolbarView: View {
     private static let micPillWidth: CGFloat = 56
 
     /// Space before the centre content when the ☰ is evicted: cancels the negative
-    /// side inset (−6 to −9 pt from 440 to 375 pt wide) and leaves about 6 pt.
-    private static let evictedLeadingGuard: CGFloat = 14
+    /// side inset (−3 to −6 pt from 440 to 375 pt wide, `endNudge` included) and leaves
+    /// about 6 pt, where it was before the nudge.
+    private static let evictedLeadingGuard: CGFloat = 11
 
     /// Height of the bar's capsule controls (the vocabulary pill, the correction cells).
     ///

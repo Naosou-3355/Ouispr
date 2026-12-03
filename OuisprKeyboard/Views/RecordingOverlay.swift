@@ -66,6 +66,9 @@ struct RecordingOverlay: View {
     var body: some View {
         VStack(spacing: 0) {
             topRow
+                // Above the wave and the word: the ✕ and ✓ touch zones overflow the row
+                // downward (`WidenedTouchZone`), and a later sibling would sit over them.
+                .zIndex(1)
 
             // WHY Spacers and no GeometryReader around the whole: on the first frame the
             // hosting view may still be at toolbar height before growing to the
@@ -230,8 +233,9 @@ struct RecordingOverlay: View {
         } label: {
             glyph(isMorphed ? InkMicGlyph.cross.strokes : InkMicGlyph.leftBarOnly)
                 .offset(x: isMorphed ? 0 : travel)
+                .widenedTouchZone(growing: .topLeading)
         }
-        .buttonStyle(GlassPressStyle(pressedScale: 0.88, pressedOpacity: 0.7))
+        .buttonStyle(ZonePressStyle(glyphAnchor: WidenedTouchZone.glyphAnchor(at: .topLeading)))
         .opacity(cancellable ? 1 : 0)
         .disabled(!cancellable)
         .accessibilityHidden(!cancellable)
@@ -259,8 +263,9 @@ struct RecordingOverlay: View {
         } label: {
             glyph(isMorphed ? InkMicGlyph.check.strokes : InkMicGlyph.barsWithoutLeft)
                 .opacity(greyed && isMorphed ? 0.35 : 1)
+                .widenedTouchZone(growing: .topTrailing)
         }
-        .buttonStyle(GlassPressStyle(pressedScale: 0.88, pressedOpacity: 0.7))
+        .buttonStyle(ZonePressStyle(glyphAnchor: WidenedTouchZone.glyphAnchor(at: .topTrailing)))
         .disabled(!confirmable)
         .accessibilityLabel(Text("Confirm", comment: "VoiceOver name of the ✓ that ends a dictation and writes it, on the keyboard's listening screen: « Valider » (lot 1.5)."))
     }
@@ -319,6 +324,59 @@ struct RecordingOverlay: View {
         } else {
             Color.clear
         }
+    }
+}
+
+// MARK: - Wide touch zones (Alex, 3 Dec 2026)
+
+/// The ✕ and the ✓ answer far beyond their glyphs: « très simple de valider ou
+/// d'arrêter » a transcription without aiming.
+///
+/// WHY it can grow this much: while the overlay is up the key grid is hidden, and under
+/// the top row there is only the wave and the state word, nothing to tap. Each zone is
+/// 120 × 100 pt, about 2.7 times Apple's 44 pt minimum each way, from its corner of the
+/// overlay toward the middle and down; the two stay clear of the wave (about 108 pt
+/// wide, centred) on every iPhone, landscape included.
+///
+/// WHY by overflow and not `contentShape` alone: a keyboard extension delivers no touch
+/// on fully transparent pixels, `contentShape` or not (`InkBarsMicButton`), so the zone
+/// is a real near-invisible fill. The glyph keeps its 56 × 44 slot and its place: the
+/// zone's 56 × 44 corner is laid out in the slot and the rest overflows it.
+///
+/// The price: a resting thumb on the ✕ side cancels a dictation more easily too.
+enum WidenedTouchZone {
+    static let slot = CGSize(width: 56, height: 44)
+    static let size = CGSize(width: 120, height: 100)
+
+    /// Where the glyph's centre falls in the zone, as the zone's unit point, so a press
+    /// shrinks toward the glyph and the glyph does not slide.
+    static func glyphAnchor(at corner: Alignment) -> UnitPoint {
+        let x = slot.width / 2 / size.width
+        let y = slot.height / 2 / size.height
+        return corner == .topTrailing ? UnitPoint(x: 1 - x, y: y) : UnitPoint(x: x, y: y)
+    }
+}
+
+private extension View {
+    /// Lays the view out in its 56 × 44 slot, its touch zone overflowing from `corner`.
+    func widenedTouchZone(growing corner: Alignment) -> some View {
+        frame(width: WidenedTouchZone.size.width, height: WidenedTouchZone.size.height, alignment: corner)
+            .background(Color.black.opacity(0.001))
+            .contentShape(Rectangle())
+            .frame(width: WidenedTouchZone.slot.width, height: WidenedTouchZone.slot.height, alignment: corner)
+    }
+}
+
+/// `GlassPressStyle`'s press (0.88, 70 %), scaled about the glyph rather than the zone's
+/// centre, which is 30 to 40 pt away from it.
+private struct ZonePressStyle: ButtonStyle {
+    let glyphAnchor: UnitPoint
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.88 : 1, anchor: glyphAnchor)
+            .opacity(configuration.isPressed ? 0.7 : 1)
+            .animation(.easeOut(duration: Motion.quick), value: configuration.isPressed)
     }
 }
 

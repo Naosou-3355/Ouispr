@@ -57,8 +57,9 @@ struct SuggestionBarView: View {
                     .buttonStyle(.plain)
                 }
             }
-            .transition(.opacity)
-            .animation(.easeInOut(duration: 0.15), value: suggestions)
+            // No animation when the suggestions change (audit of 3 Dec 2026, after Emil
+            // Kowalski's animation rules): they change on every keystroke, and Apple's bar
+            // swaps them instantly. A 0.15 s fade on each key read as lag while typing.
             // The bar leaves the hierarchy between correction and undoAvailable
             // (suggestions are cleared, then repopulated async), so entry into
             // undo mode is usually a fresh onAppear. onChange covers in-place

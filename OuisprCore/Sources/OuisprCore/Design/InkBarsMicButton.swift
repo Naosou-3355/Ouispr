@@ -47,8 +47,10 @@ public struct InkBarsMicButton: View {
 
     /// The bars' box, shared with the ☰ opposite it. 20 pt since 1.1 (was 26): the glyphs
     /// filled 72 % of the 36 pt bar and read too big for it (retour 2 d'Alex, 30 nov.
-    /// 2026); about the half Apple's own bar glyphs take. The touch target stays 44 pt.
-    public static let glyphSide: CGFloat = 20
+    /// 2026); about the half Apple's own bar glyphs take. 22 pt since 3 Dec 2026 (Alex:
+    /// « légèrement plus grandes »), with the ends moved in (`ToolbarView.endNudge`) so the
+    /// bigger glyphs stay clear of the keyboard's corner. The touch target stays 44 pt.
+    public static let glyphSide: CGFloat = 22
     /// Apple's minimum touch target (HIG, Accessibility), wider to sit where the 56 pt
     /// pill sat, so the bar's layout does not move.
     private static let targetSize = CGSize(width: 56, height: 44)

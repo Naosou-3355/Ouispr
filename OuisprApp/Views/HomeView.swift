@@ -95,6 +95,24 @@ struct HomeView: View {
     /// reaching for one of them must not open another screen.
     private let swipeUpThreshold: CGFloat = 60
 
+    /// How far Home is lifted while the finger pulls it up toward the history.
+    ///
+    /// WHY (audit of 3 Dec 2026, Apple's « Designing Fluid Interfaces » via Emil
+    /// Kowalski's skills): the swipe used to act only on release, so nothing answered the
+    /// finger on its way up. The screen now follows it, with rising resistance, and
+    /// springs back when let go. A gesture state resets by itself however the drag ends,
+    /// cancelled included. No bounce on the way back: the release carries no flick.
+    @GestureState(resetTransaction: Transaction(animation: .spring(duration: 0.35, bounce: 0)))
+    private var historyPull: CGFloat = 0
+
+    /// Resistance for `historyPull`: about 17 pt at the 60 pt threshold, never more than
+    /// 40, so the content hints at the move without sliding away.
+    private static func rubberBand(_ distance: CGFloat) -> CGFloat {
+        let dimension: CGFloat = 40
+        let constant: CGFloat = 0.5
+        return distance * dimension * constant / (dimension + constant * distance)
+    }
+
     var body: some View {
         VStack(spacing: 16) {
             topBar
@@ -125,6 +143,8 @@ struct HomeView: View {
                     .padding(.bottom, 24)
             }
         }
+        // Lifted with the finger during the swipe up to the history.
+        .offset(y: -historyPull)
         // The system's margins (16 pt on most iPhones), not a value of Home's own.
         .scenePadding(.horizontal)
         .padding(.top, 8)
@@ -155,6 +175,12 @@ struct HomeView: View {
         // Off where it leads nowhere.
         .gesture(
             DragGesture(minimumDistance: 20)
+                .updating($historyPull) { value, pull, _ in
+                    // Under Reduce Motion the screen stays put; the release still opens.
+                    guard !reduceMotion else { return }
+                    // Counted from where the drag registers (20 pt), so it starts at 0.
+                    pull = Self.rubberBand(max(0, -value.translation.height - 20))
+                }
                 .onEnded { value in
                     // The predicted end is what makes a fast flick work.
                     let travelled = min(value.translation.height, value.predictedEndTranslation.height)
