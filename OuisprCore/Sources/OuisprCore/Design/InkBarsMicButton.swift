@@ -145,7 +145,9 @@ public struct InkBarsMicButton: View {
                 .foregroundStyle(Color.ouisprBackground)
                 .frame(width: 16, height: 16)
                 .background(Circle().fill(Color.ouisprAccentText))
-                .offset(x: 14, y: 10)
+                // 8 since the controls moved 2.25 pt lower (3 Dec 2026): at 10 the badge's
+                // bottom came within 0.2 pt of the P key.
+                .offset(x: 14, y: 8)
         }
     }
 

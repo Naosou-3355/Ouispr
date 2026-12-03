@@ -275,6 +275,15 @@ struct ToolbarView: View {
     /// glyphs (≈14) and above them (≈23). Still over « a » and « p »: 3 pt of a 40 pt key.
     static let endNudge: CGFloat = 3
 
+    /// How much further in the right end sits than the left: the mic's ink is wider than
+    /// the ☰'s (bars at ±9 units plus 2.5 of half-width, against ±9 for the ☰'s bar ends,
+    /// in units of `glyphSide` / 24), so with mirrored centres its margin to the edge was
+    /// 2.3 pt smaller (measured 14.3 against 16.7 pt at 440 pt wide). Moving it in by the
+    /// difference gives both ink margins the same width, Apple's equal margins (3 Dec 2026).
+    static var trailingInkBalance: CGFloat {
+        (11.5 - 9) * InkBarsMicButton.glyphSide / 24
+    }
+
     /// The glass iOS draws *above* the keyboard's own view on iOS 26+, measured on the
     /// 6.9" simulator (iOS 27.2) and matching Alex's iPhone captures: 17 pt. It is part
     /// of the band the eye sees, though nothing of ours can draw or be touched there.
@@ -298,7 +307,18 @@ struct ToolbarView: View {
         return max(InkBarsMicButton.glyphSide / 2, bandCentre) + cornerClearanceDrop
     }
 
-    /// How far below the band's centre the controls sit: 4 pt on iOS 26+, 0 before.
+    /// How far below the band's centre the controls sit: 6.25 pt on iOS 26+, 0 before.
+    ///
+    /// 6.25 since 3 Dec 2026 (was 4; Alex's choice after measuring Apple's keyboard on
+    /// the 402 and 440 pt simulators and his iPhone capture). Apple draws no end icons in
+    /// its top band; its suggestions sit at 0.46 of the band's height. Where iOS draws no
+    /// strip above the bar (Safari, Settings, at opening), 4 left the ink 3.6 to 5.3 pt
+    /// under the glass's top, 2.3 pt above that ratio and against the rounded corner;
+    /// 6.25 puts it on the ratio and about 2 pt further from the corner. Accepted price:
+    /// where the strip is there (Messages) the icons sit lower than the ratio, since the
+    /// keyboard cannot tell the two states apart and the declared height is off-limits.
+    ///
+    /// Before 3 Dec 2026:
     ///
     /// Alex's iPhone, Messages, 3 Dec 2026: ☰ and the mic clipped by the keyboard's
     /// rounded corner. Some fields come up without `systemStripAbove` (iOS or the host
@@ -315,7 +335,7 @@ struct ToolbarView: View {
     /// A value inside the bar, not the bar's height: the declared height does not move
     /// (#166).
     static var cornerClearanceDrop: CGFloat {
-        if #available(iOS 26, *) { return 4 }
+        if #available(iOS 26, *) { return 6.25 }
         return 0
     }
 
@@ -1353,7 +1373,8 @@ struct ToolbarBandLayout: ViewModifier {
     func body(content: Content) -> some View {
         GeometryReader { geo in
             content
-                .padding(.horizontal, ToolbarView.sideInset(forWidth: geo.size.width))
+                .padding(.leading, ToolbarView.sideInset(forWidth: geo.size.width))
+                .padding(.trailing, ToolbarView.sideInset(forWidth: geo.size.width) + ToolbarView.trailingInkBalance)
                 .frame(width: geo.size.width, height: ToolbarView.controlRowHeight)
                 .position(x: geo.size.width / 2,
                           y: ToolbarView.controlCentreY(inBarOfHeight: geo.size.height))
