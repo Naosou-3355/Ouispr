@@ -153,6 +153,18 @@ struct RecordingOverlay: View {
     private static let morphStartHold: TimeInterval = 0.05
     /// Set by `morph()` when the spring is to play; the task above plays it.
     @State private var morphRequested = false
+    /// Whether the ✕ has landed in its slot. Apart from `isMorphed` so its flight has
+    /// its own spring (`crossFlight`).
+    @State private var isCrossLanded = false
+
+    /// The ✕ and ✓'s box.
+    private static let markSide: CGFloat = 26
+
+    /// The ✕'s flight across the bar: no overshoot (Alex's video of the 1.4 (80),
+    /// 3 Dec 2026). With the morph's bounce, a flight of 300 pt and more overshot its slot
+    /// by about 13 pt, past the screen's edge, and the ✕ came back clipped.
+    private static let crossFlight = Animation.spring(response: 0.35, dampingFraction: 1)
+
     /// The glyphs' opacity, which is all that changes under Reduce Motion.
     @State private var glyphOpacity: Double = 1
 
@@ -184,6 +196,7 @@ struct RecordingOverlay: View {
             try? await Task.sleep(nanoseconds: UInt64(Self.morphStartHold * 1_000_000_000))
             guard !Task.isCancelled else { return }
             withAnimation(InkBarsMicButton.morphSpring) { isMorphed = true }
+            withAnimation(Self.crossFlight) { isCrossLanded = true }
         }
     }
 
@@ -209,6 +222,7 @@ struct RecordingOverlay: View {
             morphRequested = true
         } else {
             isMorphed = true
+            isCrossLanded = true
             if reduceMotion {
                 // Reduce Motion: no stroke moves, the glyphs fade in.
                 glyphOpacity = 0
@@ -232,7 +246,7 @@ struct RecordingOverlay: View {
             onCancel()
         } label: {
             glyph(isMorphed ? InkMicGlyph.cross.strokes : InkMicGlyph.leftBarOnly)
-                .offset(x: isMorphed ? 0 : travel)
+                .offset(x: isCrossLanded ? 0 : travel)
                 .widenedTouchZone(growing: .topLeading)
         }
         .buttonStyle(ZonePressStyle(glyphAnchor: WidenedTouchZone.glyphAnchor(at: .topLeading)))
@@ -270,12 +284,16 @@ struct RecordingOverlay: View {
         .accessibilityLabel(Text("Confirm", comment: "VoiceOver name of the ✓ that ends a dictation and writes it, on the keyboard's listening screen: « Valider » (lot 1.5)."))
     }
 
-    /// One bare ink glyph in the mic's 26 pt box, centred in a 56 × 44 target (Apple's
-    /// 44 pt minimum), the mic's own slot.
+    /// One bare ink glyph, centred in a 56 × 44 target (Apple's 44 pt minimum), the mic's
+    /// own slot. Before the morph, the bars in the bar mic's box, so they start exactly
+    /// where and as big as it drew them; ✕ and ✓ in a 26 pt box, grown with the morph's
+    /// spring (Alex's video of the 1.4 (80): the bars jumped from 22 to 26 pt as the
+    /// listening screen came up).
     private func glyph(_ strokes: [InkStroke]) -> some View {
-        InkStrokesShape(strokes)
+        let side = isMorphed ? Self.markSide : InkBarsMicButton.glyphSide
+        return InkStrokesShape(strokes)
             .fill(Color.ouisprInk)
-            .frame(width: 26, height: 26)
+            .frame(width: side, height: side)
             .opacity(glyphOpacity)
             .frame(width: 56, height: 44)
             // A keyboard extension delivers no touch on fully transparent pixels: without
