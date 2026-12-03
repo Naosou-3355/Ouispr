@@ -58,6 +58,9 @@ class TextPredictionEngine {
         SupportedLanguage(rawValue: language)?.profile
     }
 
+    /// The active language's code (« fr »), empty when it has no profile.
+    var languageCode: String { profile?.code ?? "" }
+
     /// Whether this process has already reported that the prune was done in an
     /// earlier session. See `reportPruneAlreadyDone()`.
     private var hasReportedPruneAlreadyDone = false
@@ -641,7 +644,9 @@ class TextPredictionEngine {
     func spellCheck(
         _ word: String,
         previousWord: String?,
-        isAtSentenceStart: Bool = true
+        isAtSentenceStart: Bool = true,
+        beforePrevious: String? = nil,
+        committedByPunctuation: Bool = false
     ) -> (correction: String, alternatives: [String])? {
         // Lexicon verdicts (#873) return before the bigram rerank, which could
         // otherwise swap a replacement phrase or a kept name for a neighbour.
@@ -667,7 +672,9 @@ class TextPredictionEngine {
 
         // A real word that is wrong after this one (« elle ses » → « elle s'est »).
         if let profile, let contextual = ContextOverride.correction(
-            for: word, after: previousWord, languageCode: profile.code) {
+            for: word, after: previousWord, beforePrevious: beforePrevious,
+            atSentenceStart: isAtSentenceStart, committedByPunctuation: committedByPunctuation,
+            languageCode: profile.code, isWord: { [aospTrieEngine] in aospTrieEngine.wordExists($0) }) {
             #if DEBUG
             AutocorrectDebugLog.autocorrectDecision(
                 original: word, corrected: contextual, branch: "context-override", prevWord: previousWord

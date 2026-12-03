@@ -956,9 +956,15 @@ final class OuisprKeyboardBridge: NSObject,
         // only the context table touches it, see `TextPredictionEngine.spellCheck`).
         if freshWord.count < 2 { wordWasEvaluated = false }
 
+        // « ces pas » → « c'est pas »: a rule that rewrites the word before as well.
+        let phraseRuns = autocorrectRuns && !mirrorSync.isSuspect
+        if phraseRuns, applyPhraseConfusion(state: state, memory: memory, context: context, trailing: trailing) { return true }
+
         let proposal = autocorrectRuns
             ? state.performSpellCheck(
-                freshWord, previousWord: previousWord, isAtSentenceStart: atSentenceStart
+                freshWord, previousWord: previousWord, isAtSentenceStart: atSentenceStart,
+                beforePrevious: SuggestionState.wordBeforePrevious(in: context),
+                committedByPunctuation: trailing.isEmpty
             )?.correction
             : nil
 
@@ -1096,13 +1102,6 @@ final class OuisprKeyboardBridge: NSObject,
         updateCapitalization()
         updateAccentKeyDisplay()
         return outcome
-    }
-
-    /// Last ~30 characters of a context string, for DEBUG replacement logs.
-    /// Keeps log lines short while showing the text around the replacement site.
-    static func contextTail(_ context: String?) -> String {
-        guard let context = context else { return "<nil>" }
-        return String(context.suffix(30))
     }
 
     // MARK: - Refused corrections (#872)
@@ -1292,5 +1291,44 @@ extension OuisprKeyboardBridge {
             self.suggestionState?.clear()
             self.updateCapitalization()
         }
+    }
+}
+
+// MARK: - Phrase confusions
+
+/// WHY an extension: keeps the class body under the type_body_length limit.
+extension OuisprKeyboardBridge {
+    /// Last ~30 characters of a context string, for DEBUG replacement logs.
+    /// Keeps log lines short while showing the text around the replacement site.
+    static func contextTail(_ context: String?) -> String {
+        guard let context = context else { return "<nil>" }
+        return String(context.suffix(30))
+    }
+
+    /// Rewrites the last words when the one being committed shows an earlier one was
+    /// the wrong word (`PhraseConfusion`). Returns whether it did.
+    ///
+    /// The phrase goes through the same refusal memory and the same boundary-checked
+    /// replacement as a word, keyed at the position before the phrase, so a backspace
+    /// into « c'est pas » or the Undo chip refuses it there for the rest of the
+    /// document. Nothing is learned from a refusal: the phrase is two words, not one.
+    fileprivate func applyPhraseConfusion(
+        state: SuggestionState,
+        memory: AutocorrectRejectionMemory,
+        context: String,
+        trailing: String
+    ) -> Bool {
+        guard let fix = PhraseConfusion.correction(context: context, languageCode: state.languageCode)
+        else { return false }
+        let prefix = context.dropLast(fix.original.count)
+        guard memory.commit(
+            prefix: prefix, word: fix.original, proposedCorrection: fix.replacement, countable: false
+        ) == .correct else { return false }
+        guard case .applied = applyAutocorrect(
+            state: state, freshWord: fix.original, correction: fix.replacement,
+            trailing: trailing, previousWord: nil
+        ) else { return false }
+        memory.correctionApplied(prefix: prefix, corrected: fix.replacement)
+        return true
     }
 }

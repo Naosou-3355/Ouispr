@@ -196,6 +196,7 @@ class SuggestionState: ObservableObject {
 
             // Extract previous word for n-gram context boosting
             let previousWord = self.extractPreviousWord(from: context, currentWord: partial)
+            let beforePrevious = Self.wordBeforePrevious(in: context)
 
             // Check spell correction first (mirrors what handleSpace will do)
             let spellResult: (correction: String, alternatives: [String])?
@@ -203,7 +204,8 @@ class SuggestionState: ObservableObject {
                 spellResult = self.engine.spellCheck(
                     partial,
                     previousWord: previousWord,
-                    isAtSentenceStart: ProperNounGuard.isAtSentenceStart(context: context, word: partial)
+                    isAtSentenceStart: ProperNounGuard.isAtSentenceStart(context: context, word: partial),
+                    beforePrevious: beforePrevious
                 )
             } else {
                 spellResult = nil
@@ -271,9 +273,14 @@ class SuggestionState: ObservableObject {
     func performSpellCheck(
         _ word: String,
         previousWord: String?,
-        isAtSentenceStart: Bool = true
+        isAtSentenceStart: Bool = true,
+        beforePrevious: String? = nil,
+        committedByPunctuation: Bool = false
     ) -> (correction: String, alternatives: [String])? {
-        return engine.spellCheck(word, previousWord: previousWord, isAtSentenceStart: isAtSentenceStart)
+        return engine.spellCheck(
+            word, previousWord: previousWord, isAtSentenceStart: isAtSentenceStart,
+            beforePrevious: beforePrevious, committedByPunctuation: committedByPunctuation
+        )
     }
 
     /// Reads the contacts + text replacements lexicon (#873) and hands it to the
@@ -338,6 +345,9 @@ class SuggestionState: ObservableObject {
 
     /// Whether the active language's dictionary does not know this word (#287).
     /// The word-boundary learning site asks before recording anything.
+    /// The language the engine corrects in (« fr »).
+    var languageCode: String { engine.languageCode }
+
     func isUnknownToDictionary(_ word: String) -> Bool {
         engine.isUnknownToDictionary(word)
     }
@@ -434,6 +444,20 @@ class SuggestionState: ObservableObject {
     ///
     /// WHY not just split on spaces: Swift's enumerateSubstrings handles
     /// Unicode word boundaries correctly (apostrophes, hyphens, etc.).
+    /// The third word from the end of `text` (« il » in « il ne peu »), for the
+    /// context rules that look two words back.
+    static func wordBeforePrevious(in text: String) -> String? {
+        // The tail only: this runs at every keystroke. A word cut by its start is dropped.
+        let tail = text.suffix(96)
+        var words: [(word: String, start: String.Index)] = []
+        text.enumerateSubstrings(in: tail.startIndex..., options: .byWords) { substring, range, _, _ in
+            if let word = substring { words.append((word, range.lowerBound)) }
+            if words.count > 3 { words.removeFirst() }
+        }
+        if tail.startIndex != text.startIndex, words.count == 3, words[0].start == tail.startIndex { return nil }
+        return words.count >= 3 ? words[words.count - 3].word : nil
+    }
+
     private func extractPreviousWord(from text: String, currentWord: String) -> String? {
         var words: [String] = []
         text.enumerateSubstrings(in: text.startIndex..., options: .byWords) { substring, _, _, _ in
