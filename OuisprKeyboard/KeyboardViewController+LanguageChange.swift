@@ -35,6 +35,9 @@ extension KeyboardViewController {
     func handleLayoutChange(_ layout: LayoutType, for language: SupportedLanguage) {
         guard language == SupportedLanguage.active else { return }
 
+        // The correction scores typos by key distance on the active layout, so the
+        // dictionaries are reloaded with the new layout's costs. A no-op if unchanged.
+        suggestionState.setLanguage(language.rawValue)
         reloadKeyboardLayout()
 
         PersistentLog.log(.diagnosticProbe(

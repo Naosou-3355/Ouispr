@@ -161,6 +161,8 @@ final class OuisprKeyboardBridge: NSObject,
     // MARK: - GiellaKeyboardViewDelegate
 
     func didTriggerKey(_ key: KeyDefinition) {
+        let signpost = KeyTapSignposter.beginKeyHandled()
+        defer { KeyTapSignposter.endKeyHandled(signpost) }
         // The first keystroke after a dictation ends its undo offer (#266). The
         // safety check would refuse anyway once the typed character lands, but the
         // proxy's view of the document can lag the keystroke by an event, and an
@@ -1214,7 +1216,7 @@ final class OuisprKeyboardBridge: NSObject,
             let beforeInput = proxy.documentContextBeforeInput ?? ""
             if beforeInput.isEmpty {
                 // Beginning of text field -- capitalize first letter
-                kbView.page = .shifted
+                setPage(.shifted, on: kbView)
                 isManualShift = false
             } else {
                 let trimmed = beforeInput.trimmingCharacters(in: .whitespaces)
@@ -1228,33 +1230,40 @@ final class OuisprKeyboardBridge: NSObject,
 
                 if endsWithSentencePunctuation && (lastInputChar == " " || lastInputChar == "\n") {
                     // After sentence-ending punctuation + space/newline -> capitalize
-                    kbView.page = .shifted
+                    setPage(.shifted, on: kbView)
                     isManualShift = false
                 } else if lastInputChar == "\n" {
                     // After a newline (return key) -> capitalize for new paragraph
-                    kbView.page = .shifted
+                    setPage(.shifted, on: kbView)
                     isManualShift = false
                 } else if kbView.page == .shifted && !isManualShift {
                     // Was shifted from autocap, now typing regular text -> return to normal
-                    kbView.page = .normal
+                    setPage(.normal, on: kbView)
                 }
             }
 
         case .words:
             let beforeInput = proxy.documentContextBeforeInput ?? ""
             if beforeInput.isEmpty || beforeInput.last == " " || beforeInput.last == "\n" {
-                kbView.page = .shifted
+                setPage(.shifted, on: kbView)
                 isManualShift = false
             } else if kbView.page == .shifted && !isManualShift {
-                kbView.page = .normal
+                setPage(.normal, on: kbView)
             }
 
         case .allCharacters:
-            kbView.page = .capslock
+            setPage(.capslock, on: kbView)
 
         default: // .none
             break
         }
+    }
+
+    /// Sets the page only when it differs. WHY: `GiellaKeyboardView.page`'s `didSet`
+    /// reloads the whole grid, equal value or not, and autocapitalization re-asserts
+    /// `.shifted` on every space after « . » and every backspace in an empty field.
+    private func setPage(_ page: KeyboardPage, on keyboard: GiellaKeyboardView) {
+        if keyboard.page != page { keyboard.page = page }
     }
 }
 

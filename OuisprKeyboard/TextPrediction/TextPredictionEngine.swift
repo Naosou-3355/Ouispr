@@ -25,9 +25,31 @@ class TextPredictionEngine {
     static let shared = TextPredictionEngine()
 
     private let textChecker = UITextChecker()
-    private var frequencyDict = FrequencyDictionary()
     private let aospTrieEngine = AOSPTrieEngine()
-    private var language: String = "fr"
+
+    /// Guards `storedFrequencyDict` and `storedLanguage`. WHY: both are written on the
+    /// main thread (`setLanguage`) and read on the suggestion queue; a Swift
+    /// `Dictionary` or `String` mutated while another thread reads it is a data race.
+    /// Readers copy the value out under the lock (copy-on-write: a retain, no copy).
+    private let stateLock = NSLock()
+    private var storedFrequencyDict = FrequencyDictionary()
+    private var storedLanguage: String = "fr"
+
+    private var frequencyDict: FrequencyDictionary {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return storedFrequencyDict
+    }
+
+    private var language: String {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return storedLanguage
+    }
+
+    /// The language and layout the dictionaries were last loaded for. The proximity
+    /// costs depend on the layout, so a layout change alone also reloads.
+    private var loadedFor: (language: String, layout: LayoutType)?
 
     /// The active language's data profile, or nil if `language` is not a registered
     /// `SupportedLanguage`. Used to gate language-specific pipeline stages by
@@ -53,7 +75,8 @@ class TextPredictionEngine {
     private var vocabularyTerms: [String] = []
 
     private init() {
-        loadDictionaries(for: language)
+        loadedFor = ("fr", LayoutType.active)
+        loadDictionaries(for: "fr")
     }
 
     /// Updates the active language for completions and spell-checking.
@@ -62,8 +85,18 @@ class TextPredictionEngine {
     /// WHY reload on language change:
     /// We only keep one language's frequency data in memory at a time
     /// to stay within the keyboard extension's ~50MB memory budget.
+    ///
+    /// WHY the early return: `viewWillAppear` calls this on every appearance. Reloading
+    /// an unchanged language decoded the frequency JSON on the main thread (27 ms on a
+    /// Mac for fr, more on an iPhone) during the keyboard's entry animation, and tore
+    /// down the mmap'd trie under any query still running.
     func setLanguage(_ lang: String) {
-        language = lang
+        let layout = LayoutType.active
+        if let loaded = loadedFor, loaded.language == lang, loaded.layout == layout { return }
+        loadedFor = (lang, layout)
+        stateLock.lock()
+        storedLanguage = lang
+        stateLock.unlock()
         loadDictionaries(for: lang)
     }
 
@@ -126,7 +159,11 @@ class TextPredictionEngine {
         if !available.contains(where: { $0.hasPrefix(lang) }) {
             print("[TextPredictionEngine] Warning: '\(lang)' not in available languages: \(available)")
         }
-        frequencyDict.load(language: lang)
+        var dictionary = FrequencyDictionary()
+        dictionary.load(language: lang)
+        stateLock.lock()
+        storedFrequencyDict = dictionary
+        stateLock.unlock()
         aospTrieEngine.load(language: lang) { [weak self] _ in
             // The user dictionary's one-shot prune (#287). This is the first
             // moment in a cold session at which anything can ask the dictionary a
