@@ -651,6 +651,7 @@ class KeyboardViewController: UIInputViewController {
 
         isSettledOnScreen = true
         fitToolbarToBand()
+        updateBandProbe() // TEMPORARY band probe
 
         // #281: record which text field we settled into. Emitted here rather than
         // from viewWillAppear because reading the proxy costs a synchronous round
@@ -1634,4 +1635,72 @@ extension Notification.Name {
     /// Posted by KeyboardViewController when text changes externally (paste, cursor move).
     /// KeyboardView listens for this to recheck autocapitalisation.
     static let ouisprTextDidChange = Notification.Name("ouisprTextDidChange")
+}
+
+// MARK: - TEMPORARY band probe (test build only, 3 Dec 2026; reverted after the test)
+
+/// Shows on the keys every geometry iOS hands the keyboard, to find whether anything
+/// differs between a field where iOS draws its 17 pt glass strip above the keyboard
+/// (Messages) and one where it does not (Safari's address bar). Alex screenshots both.
+private final class BandProbeLabel: UILabel {}
+
+extension KeyboardViewController {
+    func updateBandProbe() {
+        let label: BandProbeLabel
+        if let existing = view.subviews.compactMap({ $0 as? BandProbeLabel }).first {
+            label = existing
+        } else {
+            label = BandProbeLabel()
+            label.numberOfLines = 0
+            label.font = .monospacedSystemFont(ofSize: 9, weight: .medium)
+            label.textColor = .white
+            label.backgroundColor = UIColor.black.withAlphaComponent(0.78)
+            label.isUserInteractionEnabled = false
+            view.addSubview(label)
+            for delay in [0.5, 1.5, 3.0] {
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                    self?.updateBandProbe()
+                }
+            }
+        }
+        func r(_ rect: CGRect) -> String {
+            String(format: "y%.1f h%.1f w%.0f", rect.minY, rect.height, rect.width)
+        }
+        func ins(_ i: UIEdgeInsets) -> String {
+            String(format: "t%.1f b%.1f", i.top, i.bottom)
+        }
+        var lines: [String] = []
+        lines.append("PROBE \(Date().formatted(date: .omitted, time: .standard))")
+        lines.append("view " + r(view.bounds) + " safe " + ins(view.safeAreaInsets))
+        if let input = inputView { lines.append("input " + r(input.convert(input.bounds, to: nil))) }
+        if let grid = giellaKeyboard { lines.append("grid " + r(grid.convert(grid.bounds, to: nil))) }
+        if let window = view.window {
+            lines.append("win " + r(window.frame) + " b " + r(window.bounds) + " safe " + ins(window.safeAreaInsets))
+            lines.append("screen " + r(window.screen.bounds))
+            let inScreen = view.convert(view.bounds, to: window.screen.coordinateSpace)
+            lines.append("viewInScreen " + r(inScreen))
+            lines.append("winClass " + String(describing: type(of: window)).suffix(26))
+        } else {
+            lines.append("no window")
+        }
+        var ancestor = view.superview
+        var depth = 0
+        while let current = ancestor, depth < 9 {
+            let name = String(String(describing: type(of: current)).suffix(24))
+            let frame = current.convert(current.bounds, to: nil)
+            lines.append("^\(depth) \(name) " + r(frame) + " clip\(current.clipsToBounds ? 1 : 0)")
+            ancestor = current.superview
+            depth += 1
+        }
+        if let host = view.window?.rootViewController {
+            lines.append("rootVC " + String(String(describing: type(of: host)).suffix(26)))
+        }
+        lines.append("traits h\(traitCollection.verticalSizeClass.rawValue) idiom\(traitCollection.userInterfaceIdiom.rawValue)")
+        label.text = lines.joined(separator: "\n")
+        let size = label.sizeThatFits(CGSize(width: view.bounds.width - 8, height: .greatestFiniteMagnitude))
+        label.frame = CGRect(x: 4, y: max(0, view.bounds.height - size.height - 4), width: view.bounds.width - 8, height: size.height)
+        view.bringSubviewToFront(label)
+        PersistentLog.log(.diagnosticProbe(component: "BandProbe", instanceID: "probe", action: "snapshot",
+                                           details: lines.joined(separator: " | ")))
+    }
 }
