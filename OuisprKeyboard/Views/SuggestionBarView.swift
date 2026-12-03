@@ -95,34 +95,41 @@ struct SuggestionBarView: View {
                 .font(.system(size: 15))
                 .fontWeight(fontWeight(at: index))
                 .foregroundColor(Color(.label))
+                // A long word shrinks a little, then truncates in the middle, and
+                // never touches the dividers (1.3 check, capture 03).
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .truncationMode(.middle)
+                .padding(.horizontal, 6)
         }
     }
 
-    /// The undo chip: original word + undo arrow on an accent-tinted capsule.
+    /// The undo control: an ink return arrow and the word as typed, in « ».
     ///
-    /// WHY a tinted chip instead of plain text (#224):
-    /// Autocorrect no longer fires a haptic, so the bar is the only surface
-    /// that signals "a word was just corrected". The persistent accent tint
-    /// keeps the revert action discoverable for as long as undo is available;
-    /// the entry pulse marks the moment of correction itself.
+    /// WHY ink and no capsule (Alex, 1 Dec 2026): it was the bar's last control in the
+    /// old style (accent fill, accent text, system arrow); it now reads like the three
+    /// cells on a selected word (`SelectionCorrectionStrip`), quotes included.
+    ///
+    /// WHY it still flashes (#224): autocorrect fires no haptic, so the bar is the only
+    /// sign that a word was just corrected. The flash is an ink blink, not a tint.
     private func undoChip(word: String) -> some View {
-        HStack(spacing: 5) {
-            Image(systemName: "arrow.uturn.backward")
-                .font(.system(size: 12, weight: .semibold))
-            Text(word)
-                .font(.system(size: 15, weight: .semibold))
+        HStack(spacing: 6) {
+            InkUndoArrow()
+                .stroke(style: StrokeStyle(lineWidth: 1.65, lineCap: .round, lineJoin: .round))
+                .frame(width: 18, height: 15)
+                .accessibilityHidden(true)
+            Text(verbatim: "\u{00AB}\u{202F}\(word)\u{202F}\u{00BB}")
+                .font(.system(size: 15))
                 .lineLimit(1)
+                // Shrinks before it truncates: « Comtessr » came out « Co…essr »
+                // with room to spare (1.3 check, capture 03).
+                .minimumScaleFactor(0.75)
+                .truncationMode(.middle)
         }
-        .foregroundColor(.ouisprAccent)
+        .foregroundStyle(Color.ouisprInk)
+        .opacity(undoPulseActive ? 0.35 : 1)
         .frame(maxWidth: .infinity)
         .frame(height: 36)
-        .background(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(Color.ouisprAccent.opacity(undoPulseActive ? 0.35 : 0.12))
-                .padding(.horizontal, 4)
-                .padding(.vertical, 3)
-        )
-        .scaleEffect(undoPulseActive ? 1.05 : 1.0)
     }
 
     /// Flashes the undo chip: instant rise (reads as an event, not a fade-in),
@@ -159,8 +166,29 @@ struct SuggestionBarView: View {
 
     private func displayText(_ suggestion: String, at index: Int) -> String {
         if mode == .corrections && index == 0 {
-            return "\u{201C}\(suggestion)\u{201D}"
+            // French quotes, as everywhere else in the bar (1.3 audit: “ ” beside « »).
+            return "\u{00AB}\u{202F}\(suggestion)\u{202F}\u{00BB}"
         }
         return suggestion
+    }
+}
+
+/// The undo arrow drawn in the bar's ink style: a line back to the left with its head,
+/// turning down on the right. On a 20 × 16 grid, scaled to the frame.
+struct InkUndoArrow: Shape {
+    func path(in rect: CGRect) -> Path {
+        let sx = rect.width / 20, sy = rect.height / 16
+        func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: rect.minX + x * sx, y: rect.minY + y * sy) }
+        var path = Path()
+        // The head.
+        path.move(to: pt(6.5, 2.5))
+        path.addLine(to: pt(2, 7))
+        path.addLine(to: pt(6.5, 11.5))
+        // The shaft and its turn.
+        path.move(to: pt(2, 7))
+        path.addLine(to: pt(13, 7))
+        path.addCurve(to: pt(13, 15), control1: pt(19, 7), control2: pt(19, 15))
+        path.addLine(to: pt(9, 15))
+        return path
     }
 }

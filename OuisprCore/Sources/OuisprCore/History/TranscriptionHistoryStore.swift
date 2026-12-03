@@ -9,8 +9,7 @@ import SwiftUI
 ///
 /// The repo has no persistence framework, and everything shared already goes
 /// through the App Group container. SwiftData would add a model container, a
-/// schema and a migration path for what is a flat list of at most a few hundred
-/// short records, and it would have to be taught to live in a shared container so
+/// schema and a migration path for what is a flat list of short records, and it would have to be taught to live in a shared container so
 /// the keyboard can read it later (premium search, #216).
 ///
 /// ### Why OuisprCore and not OuisprApp
@@ -25,16 +24,23 @@ import SwiftUI
 /// ### Load once, write whole
 ///
 /// `records` is the truth for the lifetime of the process; the file is read once,
-/// in `init`, and rewritten in full on every mutation. At the cap that is 200 short
-/// strings — cheap enough that the alternative (an append-only journal plus
-/// compaction, which is what `PolishEventStore` needs for its two writers) buys
-/// nothing here. The write is atomic, so a process killed mid-write leaves the
+/// in `init`, and rewritten in full on every mutation. A few thousand short
+/// strings encode in milliseconds — cheap enough that the alternative (an
+/// append-only journal plus compaction, which is what `PolishEventStore` needs for
+/// its two writers) buys nothing here. The write is atomic, so a process killed mid-write leaves the
 /// previous file rather than a truncated one.
 ///
 /// WHY the read is eager and not deferred to the first access: `records` is
 /// `@Published`, so it has to be a stored property, and a lazy load would have to
 /// be triggered by something other than reading it — which means every reader,
 /// SwiftUI bodies included, has to remember to call it first. One of them will not.
+///
+/// ### Nothing is ever dropped on its own
+///
+/// There is no cap and no expiry: a record leaves only when its owner deletes it
+/// (`delete`, `clear`). An earlier version kept the last 200 and dropped the oldest
+/// on every new dictation; that was removed so the history is a complete record.
+/// A file that will not decode is moved aside, never overwritten (see `read`).
 ///
 /// ### Privacy
 ///
@@ -69,29 +75,11 @@ public final class TranscriptionHistoryStore: ObservableObject {
     public static let shared = TranscriptionHistoryStore()
 
     /// Newest first. The order the history view renders directly — sorting at read
-    /// time would re-sort 200 records on every SwiftUI body evaluation to answer a
+    /// time would re-sort every record on every SwiftUI body evaluation to answer a
     /// question the writer already knows the answer to.
     @Published public private(set) var records: [TranscriptionRecord]
 
-    /// Maximum number of saved dictations (brief decision 2).
-    ///
-    /// WHY a cap and not an expiry: the oldest entry falls off when the 201st
-    /// arrives, and nothing vanishes on its own. A transcription that disappeared
-    /// three months later would read as a bug rather than as a policy, and there is
-    /// no UI in this issue that would explain it.
-    public static let maxRecords = 200
-
-    /// Told the ids the cap just pushed out, after the file is written (#639).
-    ///
-    /// OuisprApp sets it to withdraw a shared voice note's keyboard delivery when its
-    /// record falls off the end: the keyboard keeps a note while it is being used,
-    /// and a note History no longer holds must not live on there — that is private
-    /// text with no owner left. A hook rather than a call into the delivery store from
-    /// here: dictations append too, from code that knows nothing about voice notes,
-    /// and this is the one place every eviction passes through.
-    public var onEvicted: (([UUID]) -> Void)?
-
-    static let fileName = "transcription_history.json"
+    nonisolated static let fileName = "transcription_history.json"
 
     /// Where the records live, or nil when the App Group container is unreachable —
     /// which on device means the entitlement is broken and nothing else works either.
@@ -103,6 +91,12 @@ public final class TranscriptionHistoryStore: ObservableObject {
     }
 
     private let fileURL: URL?
+
+    /// Whether `records` reflects the file. False while the file exists but cannot be
+    /// read — before the first unlock after a boot, App Group files are still
+    /// encrypted — and then nothing is written, so an empty in-memory list can never
+    /// replace a full history on disk. Every mutation retries the load first.
+    private var isLoaded: Bool
 
     /// Whether the user may store new dictations, read when `append` is called
     /// rather than captured once: an entitlement can lapse while the process lives.
@@ -120,7 +114,37 @@ public final class TranscriptionHistoryStore: ObservableObject {
          isEntitled: @escaping () -> Bool = { HistoryAvailability.isEntitled }) {
         self.fileURL = fileURL
         self.isEntitled = isEntitled
-        self.records = Self.read(from: fileURL)
+        let loaded = Self.load(from: fileURL)
+        self.records = loaded ?? []
+        self.isLoaded = loaded != nil
+    }
+
+    /// Load the file if it could not be read at launch. Records added in memory since
+    /// are newer than anything on disk, so they stay in front.
+    public func reloadIfUnread() {
+        guard !isLoaded, let loaded = Self.load(from: fileURL) else { return }
+        let onDisk = Set(loaded.map(\.id))
+        records = records.filter { !onDisk.contains($0.id) } + loaded
+        isLoaded = true
+        if records.count != loaded.count { persist() }
+    }
+
+    /// Add records from another install (the Beta's history), never changing or
+    /// removing one already here. Duplicates — same id, or same second and same
+    /// text — are skipped, so importing the same file twice adds nothing.
+    ///
+    /// Ungated, unlike `append`: this is the user's own data coming back, not a new
+    /// dictation. Returns how many were added, or nil when the history on disk could
+    /// not be read yet (nothing is written then; try again later).
+    @discardableResult
+    public func importRecords(_ incoming: [TranscriptionRecord]) -> Int? {
+        reloadIfUnread()
+        guard isLoaded else { return nil }
+        let merged = HistoryMerge.merge(existing: records, incoming: incoming)
+        guard merged.added > 0 else { return 0 }
+        records = merged.records
+        persist()
+        return merged.added
     }
 
     // MARK: - Reading
@@ -145,14 +169,9 @@ public final class TranscriptionHistoryStore: ObservableObject {
         guard !record.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return nil
         }
+        reloadIfUnread()
         records.insert(record, at: 0)
-        var evicted: [UUID] = []
-        if records.count > Self.maxRecords {
-            evicted = records.suffix(records.count - Self.maxRecords).map(\.id)
-            records.removeLast(records.count - Self.maxRecords)
-        }
         persist()
-        if !evicted.isEmpty { onEvicted?(evicted) }
         return record
     }
 
@@ -163,7 +182,7 @@ public final class TranscriptionHistoryStore: ObservableObject {
     /// generation starts), and the keyboard reports what it actually typed seconds
     /// later. Appending a second record then would show the user one dictation
     /// twice; leaving the raw would show them text they never sent. A record whose
-    /// id is gone — evicted by the cap, or deleted by the user in between — is left
+    /// id is gone — deleted by the user in between — is left
     /// alone, which is why this returns nothing and never re-inserts.
     /// Ungated, unlike `append`: this can only ever touch a record that is already
     /// on disk, so it does not grow the history. Refusing it after a lapse between
@@ -171,6 +190,7 @@ public final class TranscriptionHistoryStore: ObservableObject {
     /// standing where the polished text belongs, which serves nobody.
     public func updateText(id: UUID, to newText: String) {
         guard !newText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        reloadIfUnread()
         guard let index = records.firstIndex(where: { $0.id == id }) else { return }
         guard records[index].text != newText else { return }
         records[index] = records[index].withText(newText)
@@ -182,6 +202,7 @@ public final class TranscriptionHistoryStore: ObservableObject {
     /// already on disk. A record that has gone in between is left alone.
     public func updateSummary(id: UUID, to summary: String, modeIdentifier: String) {
         guard !summary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        reloadIfUnread()
         guard let index = records.firstIndex(where: { $0.id == id }) else { return }
         records[index] = records[index].withSummary(summary, modeIdentifier: modeIdentifier)
         persist()
@@ -190,6 +211,7 @@ public final class TranscriptionHistoryStore: ObservableObject {
     /// Mark a voice note's result as opened (#620). Ungated for `updateText`'s reason.
     /// Only the first opening is recorded.
     public func markOpened(id: UUID, at date: Date = Date()) {
+        reloadIfUnread()
         guard let index = records.firstIndex(where: { $0.id == id }),
               records[index].openedAt == nil else { return }
         records[index] = records[index].withOpened(at: date)
@@ -214,6 +236,7 @@ public final class TranscriptionHistoryStore: ObservableObject {
     }
 
     public func delete(id: UUID) {
+        reloadIfUnread()
         let remaining = records.filter { $0.id != id }
         guard remaining.count != records.count else { return }
         records = remaining
@@ -222,6 +245,7 @@ public final class TranscriptionHistoryStore: ObservableObject {
 
     /// Delete by row offsets, for `List`'s own swipe-to-delete.
     public func delete(atOffsets offsets: IndexSet) {
+        // No reload here: the offsets index the list the user is looking at.
         guard !offsets.isEmpty else { return }
         records.remove(atOffsets: offsets)
         persist()
@@ -229,6 +253,7 @@ public final class TranscriptionHistoryStore: ObservableObject {
 
     /// Empty the history. The destructive Settings row (brief decision 3).
     public func clear() {
+        reloadIfUnread()
         guard !records.isEmpty else { return }
         records = []
         persist()
@@ -236,33 +261,82 @@ public final class TranscriptionHistoryStore: ObservableObject {
 
     // MARK: - Disk
 
+    /// Writes the file off the main thread, one write at a time, in order.
+    ///
+    /// WHY (audit of 3 Dec 2026): the file is rewritten whole and the history has no
+    /// cap, so a synchronous write grew with every dictation and landed on the main
+    /// thread at the end of each one, under the result's animation. Measured on an
+    /// M-series Mac, release build: 3.8 ms for 1,000 records, 15 ms for 5,000, 58 ms
+    /// for 20,000, slower on an iPhone. Apple's guidance is to keep the main thread for
+    /// the interface ("Improving app responsiveness").
+    ///
+    /// `records` stays the truth in memory, so nothing reads the file back in this
+    /// process except `load`, which waits for the queue first. A serial queue keeps
+    /// the writes in order: the last mutation is the last file.
+    nonisolated private static let writeQueue = DispatchQueue(label: "com.pivi.ouispr.history.write",
+                                                              qos: .utility)
+
     private func persist() {
-        Self.write(records, to: fileURL)
+        guard isLoaded, let fileURL else { return }
+        let snapshot = records
+        Self.writeQueue.async { Self.write(snapshot, to: fileURL) }
+    }
+
+    /// Wait until every write already asked for has reached the disk. Called when the
+    /// app goes to the background, so a suspension right after a dictation cannot
+    /// leave the file one record behind.
+    nonisolated public static func flushPendingWrites() {
+        writeQueue.sync {}
     }
 
     static func read(from url: URL?) -> [TranscriptionRecord] {
-        guard let url, let data = try? Data(contentsOf: url) else { return [] }
-        // A file that will not decode is treated as no history rather than as a
-        // fatal error: this is a convenience feature, and the next append rewrites
-        // the file whole. Nothing else in the app depends on it.
-        return (try? decoder.decode([TranscriptionRecord].self, from: data)) ?? []
+        load(from: url) ?? []
     }
 
-    static func write(_ records: [TranscriptionRecord], to url: URL?) {
+    /// The records on disk; `[]` when there is no file yet; nil when the file exists
+    /// but cannot be read now (still encrypted before the first unlock).
+    static func load(from url: URL?) -> [TranscriptionRecord]? {
+        guard let url else { return [] }
+        // A write still queued would otherwise be read back as the older file.
+        flushPendingWrites()
+        guard FileManager.default.fileExists(atPath: url.path) else { return [] }
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        if let records = try? decoder.decode([TranscriptionRecord].self, from: data) {
+            return records
+        }
+        // A file that will not decode starts an empty history rather than a crash,
+        // but it is moved aside first: the next append rewrites the file whole, and
+        // without this a format mismatch would erase every dictation the user has.
+        // The copy keeps the bytes for a later fix or a manual recovery.
+        moveAside(url)
+        return []
+    }
+
+    /// Rename an undecodable history file to `<name>.unreadable-<timestamp>.json`
+    /// next to it. Failure is ignored: the worst case is the old behaviour.
+    nonisolated static func moveAside(_ url: URL, now: Date = Date()) {
+        let stamp = Int(now.timeIntervalSince1970)
+        let base = url.deletingPathExtension().lastPathComponent
+        let target = url.deletingLastPathComponent()
+            .appendingPathComponent("\(base).unreadable-\(stamp).json")
+        try? FileManager.default.moveItem(at: url, to: target)
+    }
+
+    nonisolated static func write(_ records: [TranscriptionRecord], to url: URL?) {
         guard let url, let data = try? encoder.encode(records) else { return }
         try? data.write(to: url, options: .atomic)
     }
 
     /// Shared so the writer and the reader cannot drift on the date strategy, which
     /// is the one disagreement that would silently drop every record.
-    static var encoder: JSONEncoder {
+    nonisolated static var encoder: JSONEncoder {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.withoutEscapingSlashes]
         return encoder
     }
 
-    static var decoder: JSONDecoder {
+    nonisolated static var decoder: JSONDecoder {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         return decoder

@@ -69,9 +69,9 @@ final class DictationTallyCallSiteTests: XCTestCase {
                        "a voice note chunk is counted as a dictation")
     }
 
-    /// Nothing else in the app targets writes the tally: the coordinator's one call is
-    /// the only way in, so only dictations count.
-    func testTheCoordinatorIsTheOnlyWriter() throws {
+    /// Nothing else in the app targets writes the tally: the coordinator's call, and the
+    /// keyboard's own dictation, are the only ways in, so only dictations count.
+    func testOnlyDictationsWriteTheTally() throws {
         let root = repoRoot()
         var writers: [String] = []
         for target in ["OuisprApp", "OuisprKeyboard", "OuisprShare", "OuisprWidgets"] {
@@ -84,7 +84,10 @@ final class DictationTallyCallSiteTests: XCTestCase {
                 }
             }
         }
-        XCTAssertEqual(writers, [Self.coordinatorPath])
+        // The second writer is the keyboard's own dictation (Ouispr Beta), which
+        // transcribes without the coordinator: it records once the transcript exists,
+        // after the cancel button has had its chance, exactly as the coordinator does.
+        XCTAssertEqual(writers.sorted(), [Self.coordinatorPath, "OuisprKeyboard/InKeyboardDictation.swift"].sorted())
     }
 
     // MARK: - The entry the coordinator calls

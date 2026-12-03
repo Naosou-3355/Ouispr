@@ -175,6 +175,8 @@ private struct DictationSampleDetailView: View {
             let untouched = sample.correction == nil && trimmed == sample.finalText
             guard !untouched, trimmed != sample.correction else { return }
             store.setCorrection(trimmed, for: sample.id)
+            // The « Bonne version » is evidence for automatic learning (lot 1.11).
+            VocabularyLearner.shared.learn(fromCorrection: trimmed, of: sample)
             onChange()
         }
     }
