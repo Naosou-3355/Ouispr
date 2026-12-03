@@ -280,10 +280,32 @@ struct ToolbarView: View {
 
     /// Where the controls' centre goes in a bar of `height`: the middle of the band the
     /// eye sees, from the glass's top edge to the top of the keys, as Apple centres its
-    /// own icons. Never so high that a glyph would leave the bar's top edge.
+    /// own icons, then `cornerClearanceDrop` lower. Never so high that a glyph would
+    /// leave the bar's top edge.
     static func controlCentreY(inBarOfHeight height: CGFloat) -> CGFloat {
         let bandCentre = (height + gridTopInset - systemStripAbove) / 2
-        return max(InkBarsMicButton.glyphSide / 2, bandCentre)
+        return max(InkBarsMicButton.glyphSide / 2, bandCentre) + cornerClearanceDrop
+    }
+
+    /// How far below the band's centre the controls sit: 4 pt on iOS 26+, 0 before.
+    ///
+    /// Alex's iPhone, Messages, 3 Dec 2026: ☰ and the mic clipped by the keyboard's
+    /// rounded corner. Some fields come up without `systemStripAbove` (iOS or the host
+    /// decides; reproduced in the simulator on Safari's first-launch address bar), and
+    /// then the glass, with its ~28 pt corner radius, starts at our own top edge, where
+    /// the glyphs sat (☰ 2.6 pt and the mic 6 pt into the corner). The keyboard cannot
+    /// detect it: its view tree, window and the field's traits are the same with and
+    /// without the strip (measured on iOS 26.3 and 27.2). So the controls sit 4 pt lower
+    /// everywhere, the smallest drop that keeps every glyph pixel at least 4 pt clear of
+    /// the corner (4.3 pt measured) with no horizontal change, so they stay over the
+    /// first and last keys. The price, where the strip is there: 22 pt of glass above
+    /// the glyphs and 13 below instead of 18 and 17.
+    ///
+    /// A value inside the bar, not the bar's height: the declared height does not move
+    /// (#166).
+    static var cornerClearanceDrop: CGFloat {
+        if #available(iOS 26, *) { return 4 }
+        return 0
     }
 
     /// The bar's height, in both presentations, and the only copy of it: the
@@ -1277,9 +1299,12 @@ struct ToolbarView: View {
 
 /// Centres its one subview, unless that would put its top above `topGuard`: then it
 /// sits just under it. `topGuard` is where the bar's top edge falls in the 44 pt
-/// control row (22 − the control centre, about 12 pt).
+/// control row (22 − the control centre: 8 pt on iOS 26+, since the controls moved
+/// down by `cornerClearanceDrop`), so tall content keeps its place under the bar's top
+/// edge and does not slide onto the keys.
 struct TopEdgeSafeLayout: Layout {
-    var topGuard: CGFloat = 12
+    var topGuard: CGFloat = ToolbarView.controlRowHeight / 2
+        - ToolbarView.controlCentreY(inBarOfHeight: ToolbarView.toolbarHeight)
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         guard let child = subviews.first else { return .zero }
@@ -1316,7 +1341,7 @@ extension View {
     func toolbarBandLayout() -> some View { modifier(ToolbarBandLayout()) }
 
     /// For content up to about 32 pt tall (two `.caption` lines) inside the 44 pt
-    /// control row: the row is centred about 10 pt below the bar's top edge, so tall
+    /// control row: the row is centred about 14 pt below the bar's top edge, so tall
     /// content would start above it and lose its top. It stays centred with the icons
     /// while it fits, and only moves down as far as it must (1.3 check: one line sat
     /// 6 pt low with a fixed shift).
