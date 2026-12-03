@@ -1124,6 +1124,9 @@ final class OuisprKeyboardBridge: NSObject,
         rejectionMemory?.documentEmptied()
     }
 
+    /// Bumped by each host change, so only the last settle check runs.
+    fileprivate var hostSettleToken = 0
+
     /// Learns a word restored by Undo once the user moves on past it unchanged.
     /// Called before anything is inserted after a word boundary.
     private func learnWordMovedPast() {
@@ -1251,6 +1254,34 @@ final class OuisprKeyboardBridge: NSObject,
 
         default: // .none
             break
+        }
+    }
+}
+
+// MARK: - Host settle check
+
+/// WHY an extension: keeps the class body under the type_body_length limit.
+extension OuisprKeyboardBridge {
+    /// Reads the field again once the host has finished changing it (retour 18, Alex's
+    /// video of 2 Dec 2026): after a message was sent, the field was empty but the bar
+    /// still offered « ca », « ça », « cad » from the sent text, and the first letter
+    /// came out lower case. Messages tells the keyboard before it has emptied the field,
+    /// so the reading taken then still sees the old text.
+    ///
+    /// One deferred read, 120 ms later, and only for a field that has become empty:
+    /// nothing runs while the user types into text (the context is not empty), and a
+    /// newer host change cancels the older check.
+    func scheduleHostSettleCheck() {
+        hostSettleToken &+= 1
+        let token = hostSettleToken
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in
+            guard let self, token == self.hostSettleToken,
+                  let proxy = self.controller?.textDocumentProxy,
+                  (proxy.documentContextBeforeInput ?? "").isEmpty,
+                  (proxy.documentContextAfterInput ?? "").isEmpty else { return }
+            self.hostTextChanged()
+            self.suggestionState?.clear()
+            self.updateCapitalization()
         }
     }
 }

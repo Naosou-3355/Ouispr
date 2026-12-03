@@ -1306,6 +1306,7 @@ class KeyboardViewController: UIInputViewController {
         // recheck autocapitalization. This ensures shift state stays correct even when
         // the user moves the cursor to a different position in the text.
         bridge?.updateCapitalization()
+        bridge?.scheduleHostSettleCheck() // Retour 18: a sent message empties the field late.
         // The focused field may have changed (e.g. tapping another field in the
         // same app) — re-read its input traits (#200).
         // …and the vocabulary pill follows the selection (lot 1.10).
