@@ -1,5 +1,5 @@
 // OuisprCore/Tests/OuisprCoreTests/VoiceNotes/VoiceNoteKeyboardEvictionTests.swift
-// A voice note evicted by History's or the queue's cap leaves the keyboard; a read
+// A voice note evicted by the queue's cap leaves the keyboard; a read
 // History-off note does not (#639, decision C).
 import XCTest
 @testable import OuisprCore
@@ -33,48 +33,6 @@ final class VoiceNoteKeyboardEvictionTests: XCTestCase {
     private func record(id: UUID = UUID(), source: TranscriptionSource = .dictation) -> TranscriptionRecord {
         TranscriptionRecord(id: id, text: "texte", language: "fr", durationSeconds: 3,
                             sttProvider: SpeechEngine.whisperKit.rawValue, source: source)
-    }
-
-    // MARK: - History's cap
-
-    /// The 201st record pushes the oldest out; the hook hears exactly that id, and the
-    /// wiring OuisprApp installs takes its delivery out of the keyboard.
-    func testAVoiceNoteEvictedByTheHistoryCapLeavesTheKeyboard() throws {
-        let history = TranscriptionHistoryStore(fileURL: historyURL, isEntitled: { true })
-        var heard: [UUID] = []
-        history.onEvicted = { ids in
-            heard += ids
-            ids.forEach(self.deliveries.withdraw)
-        }
-        let oldNote = UUID()
-        let recentNote = UUID()
-        XCTAssertNotNil(history.append(record(id: oldNote, source: .sharedFile)))
-        XCTAssertNotNil(history.append(record(id: recentNote, source: .sharedFile)))
-        try publish(oldNote)
-        try publish(recentNote)
-
-        for _ in 0..<(TranscriptionHistoryStore.maxRecords - 2) { history.append(record()) }
-        XCTAssertEqual(heard, [], "at the cap, nothing is evicted yet")
-        XCTAssertEqual(deliveries.pending(at: now).count, 2)
-
-        history.append(record())
-        XCTAssertEqual(heard, [oldNote])
-        XCTAssertNil(history.record(id: oldNote))
-        XCTAssertEqual(deliveries.pending(at: now).map(\.id), [recentNote])
-    }
-
-    /// Deleting and clearing are not evictions: they withdraw through their own call
-    /// sites in OuisprApp, and the hook stays silent.
-    func testDeletesDoNotReportEvictions() {
-        let history = TranscriptionHistoryStore(fileURL: historyURL, isEntitled: { true })
-        var heard: [UUID] = []
-        history.onEvicted = { heard += $0 }
-        let first = record()
-        history.append(first)
-        history.append(record())
-        history.delete(id: first.id)
-        history.clear()
-        XCTAssertEqual(heard, [])
     }
 
     // MARK: - The queue's cap (History off)

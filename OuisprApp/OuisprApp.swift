@@ -193,6 +193,10 @@ struct OuisprApp: App {
         ModelHub.offlineMode = true
 
         PersistentLog.source = "APP"
+
+        // The dictionary the vocabulary's fuzzy step asks before rewriting a word
+        // (lot 1.10). Installed before any dictation can run.
+        DictationKnownWords.install()
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
         // Whether this launch happened before the first unlock after a boot (#868). Its
         // diagnostic writes a test key, so it waits for protected data like every other
@@ -286,6 +290,10 @@ struct OuisprApp: App {
         // keeps showing stale data for up to 8 hours. Cleaning up here ensures
         // a fresh start.
         LiveActivityManager.shared.cleanupStaleActivities()
+        #if DEBUG
+        // Simulator captures of the Live Activity (lot 1.12); off unless asked for.
+        LiveActivityDemo.runIfRequested()
+        #endif
 
         // On an ordinary launch the App Group work runs here, in `init`, as it always did.
         // Before the first unlock it waits for `catchUpOnProtectedData` (#868).
@@ -371,6 +379,29 @@ struct OuisprApp: App {
             ))
         }
         refreshOnboardingFlag()
+        // The history file may have been unreadable at a boot launch: read it now, before
+        // anything appends, so the full history is never written over (lot 1.0).
+        TranscriptionHistoryStore.shared.reloadIfUnread()
+        Self.runPendingImport(trigger: trigger)
+    }
+
+    /// Merge the Beta's history and collection if the Mac dropped them in the App Group
+    /// (`PendingImport`, `scripts/import-beta-history.sh`). Runs once per folder.
+    private static func runPendingImport(trigger: String) {
+        guard let result = PendingImport.runIfPresent(
+            containerURL: AppGroup.containerURL,
+            history: .shared,
+            samples: .shared
+        ) else { return }
+        let details: String
+        switch result {
+        case .success(let outcome):
+            details = "trigger=\(trigger) history=\(outcome.historyAdded) samples=\(outcome.samplesAdded)"
+        case .failure(let failure):
+            details = "trigger=\(trigger) failed=\(failure)"
+        }
+        PersistentLog.log(.diagnosticProbe(component: "PendingImport", instanceID: "0",
+                                           action: "ran", details: details))
     }
 
     /// Read the onboarding flag from the App Group again: from the file when this
@@ -407,6 +438,17 @@ struct OuisprApp: App {
     var body: some Scene {
         WindowGroup {
             MainTabView()
+                // Home mounts behind onboarding, and the cover is only presented once
+                // the root is on screen: without this backdrop a new user saw Home for
+                // about 0.3 s before onboarding covered it (audit, 22 Nov 2026, finding
+                // 5). The backdrop is onboarding's own background, so onboarding slides
+                // up over its own colour instead of over Home. It goes when onboarding
+                // is done, under the cover's dismissal, which reveals Home as before.
+                .overlay {
+                    if hasCompletedOnboarding == false {
+                        Color.ouisprBackground.ignoresSafeArea()
+                    }
+                }
                 .environmentObject(coordinator)
                 .environmentObject(proStatus)
                 .environmentObject(subscriptionManager)
@@ -415,6 +457,18 @@ struct OuisprApp: App {
                 .onOpenURL { url in
                     handleIncomingURL(url)
                 }
+                // The keyboard's « Ajouter au vocabulaire » requests (lot 1.10): this
+                // process is the vocabulary's only writer, so it applies them as it
+                // comes forward. Its own observer, not a line in the scene-phase
+                // switch below: the two do not depend on each other.
+                .onReceive(NotificationCenter.default.publisher(
+                    for: UIApplication.didBecomeActiveNotification
+                )) { _ in
+                    VocabularyStore.shared.drainKeyboardInbox()
+                }
+                // Automatic vocabulary learning (lot 1.11): counts the keyboard's
+                // observations as the app comes forward, says once what it learned.
+                .vocabularyLearningNotice()
                 .onReceive(NotificationCenter.default.publisher(
                     for: UIApplication.protectedDataDidBecomeAvailableNotification
                 )) { _ in
@@ -441,6 +495,8 @@ struct OuisprApp: App {
                         // #620's cold path: a voice note shared while the app was not
                         // running starts now, with the list on screen.
                         VoiceNoteProcessor.shared.appBecameActive()
+                        // Ouispr Beta: Apple's speech model, for dictations in the keyboard.
+                        InKeyboardSpeechAssets.prepareIfBeta()
                     case .inactive:
                         PersistentLog.log(.appWillResignActive)
                     case .background:
@@ -521,6 +577,8 @@ struct OuisprApp: App {
                         .environmentObject(coordinator)
                         .environmentObject(proStatus)
                         .environmentObject(subscriptionManager)
+                        // Home mounts behind onboarding: its sphere must not draw there.
+                        .coversHomeSphere()
                 }
         }
     }
@@ -575,18 +633,15 @@ struct OuisprApp: App {
     private static let recordingWaitCeilingMs = ForegroundAudioRecoveryPolicy.recordingWaitCeilingMilliseconds
 
     private func returnToHostApp(hostId: String?, coordinator: DictationCoordinator) {
-        guard let hostId else {
-            PersistentLog.log(.hostReturn(hostId: "unknown", outcome: "table-miss"))
-            return
-        }
-        guard let target = KnownAppSchemes.returnURL(forHostId: hostId) else {
-            // `isWorthReporting` keeps the system pseudo-hosts — the in-app browser, the
-            // share-sheet composer, Spotlight — out of the log. They are dead ends, not
-            // gaps in the catalogue, and reporting them at every triage pass costs
-            // attention forever.
-            let outcome = KnownAppSchemes.isWorthReporting(hostId) ? "no-scheme" : "no-scheme-known"
-            PersistentLog.log(.hostReturn(hostId: hostId, outcome: outcome))
-            return
+        // Lot 1.8: no early return any more. An unknown host, or one with no scheme in
+        // `KnownAppSchemes` (Claude, Safari: Alex's « ◀ Claude » capture of 28 Nov 2026),
+        // used to stop here and leave the user on the gesture screen. The chain in
+        // `HostReturnNavigator` tries iOS's own back link and the app's bundle first.
+        let loggedHostId = hostId ?? "unknown"
+        // A previous dictation's give-up must not show its gesture on this one.
+        HostReturnProgress.shared.reset()
+        if let hostId, KnownAppSchemes.returnURL(forHostId: hostId) == nil, KnownAppSchemes.isWorthReporting(hostId) {
+            PersistentLog.log(.hostReturn(hostId: hostId, outcome: "no-scheme"))
         }
 
         let startedAt = Date()
@@ -615,12 +670,10 @@ struct OuisprApp: App {
             // Sampling and reporting in the same breath removes the illusion.
             let waitedMs = Int(Date().timeIntervalSince(startedAt) * 1000)
             PersistentLog.log(.hostReturn(
-                hostId: hostId,
+                hostId: loggedHostId,
                 outcome: "opening via=\(trigger) recState=\(coordinator.status.rawValue) waitedMs=\(waitedMs)"
             ))
-            UIApplication.shared.open(target, options: [:]) { opened in
-                PersistentLog.log(.hostReturn(hostId: hostId, outcome: opened ? "returned" : "open-failed"))
-            }
+            HostReturnNavigator.returnToHost(hostId: hostId)
         }
 
         // The coordinator already publishes its status, so the wait rides that rather
@@ -643,16 +696,23 @@ struct OuisprApp: App {
             // foreground until it records or fails, under a ceiling of its own. Sampled here
             // rather than at the hand-off so a loss posted in between still counts; every
             // other start opens exactly as before.
-            let decision = ForegroundAudioRecoveryPolicy.returnAtCeiling(
-                sessionNeedsRecovery: coordinator.isRecoveringAudioSession)
+            //
+            // Lot 1.4 (Alex, 1 Dec 2026): every start that has not recorded by the ceiling
+            // now holds the same way. The first trip back came before the microphone ran,
+            // the start was refused in the background, and Alex had to tap again. The
+            // return no longer depends on the ~300 ms `open()` window the ceiling was
+            // sized for: since lot 1.8 it goes through `HostReturnNavigator`'s system back
+            // and bundle open first, which the #853 hold already relies on after seconds.
+            let recovering = coordinator.isRecoveringAudioSession
+            let decision = ForegroundAudioRecoveryPolicy.returnAtCeiling(sessionNeedsRecovery: true)
             guard case .hold(let holdCeilingMs) = decision else {
                 openNow(trigger: "ceiling")
                 return
             }
             let waitedMs = Int(Date().timeIntervalSince(startedAt) * 1000)
             PersistentLog.log(.hostReturn(
-                hostId: hostId,
-                outcome: "holding reason=audioSessionRecovering waitedMs=\(waitedMs) holdCeilingMs=\(holdCeilingMs)"
+                hostId: loggedHostId,
+                outcome: "holding reason=\(recovering ? "audioSessionRecovering" : "notRecordingYet") waitedMs=\(waitedMs) holdCeilingMs=\(holdCeilingMs)"
             ))
             // `.recording` is already covered by `readyCancellable`. A failure opens too:
             // the keyboard is where its "tap again" is read. `dropFirst` skips the replayed
@@ -681,7 +741,7 @@ struct OuisprApp: App {
             .receive(on: DispatchQueue.main)
             .sink { _ in
                 let waitedMs = Int(Date().timeIntervalSince(startedAt) * 1000)
-                PersistentLog.log(.hostReturn(hostId: hostId, outcome: "recordingObserved waitedMs=\(waitedMs)"))
+                PersistentLog.log(.hostReturn(hostId: loggedHostId, outcome: "recordingObserved waitedMs=\(waitedMs)"))
                 // Reading it before clearing is what keeps the subscription alive until
                 // it fires: nothing else holds this cancellable, so the closure's own
                 // capture of it is the retain, and the compiler only sees that as a use
@@ -826,7 +886,7 @@ struct OuisprApp: App {
             }
         case "stop":
             // Stop recording from Dynamic Island expanded view button.
-            coordinator.stopDictation()
+            coordinator.stopDictation(cause: .liveActivity)
         case VoiceNoteURL.host:
             // A tap on the Live Activity's voice note (#620): its result, or the list.
             if case .some(let target) = VoiceNoteURL.target(of: url) {

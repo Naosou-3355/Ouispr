@@ -14,15 +14,20 @@ import Foundation
 /// It used to be half. #80 decision 7 also put `term` in the polish prompt, which is
 /// what let an entry with no variants claim to protect a spelling; #536 measured that
 /// claim false on device and withdrew the decision. The prompt no longer carries a
-/// term list at all, so **an entry with no variants changes nothing** — see
-/// `hasEffect`, which the list uses to say so on the row.
+/// term list at all.
+///
+/// **Since lot 1.10 a term on its own does something again**, and nothing of it
+/// rests on the prompt: `VocabularyFuzzyMatcher` rewrites an unknown word that is a
+/// close spelling of the term (`pivy` for `Pivi`, never the dictionary word
+/// `pivot`), the keyboard never autocorrects the term and offers it as a completion,
+/// and the polish grounding check accepts it. See `hasEffect`.
 ///
 /// ### Why `variants` can be empty
 ///
 /// A user often does not know yet how Ouispr will misspell a word, so the add sheet
 /// saves a term on its own, to watch (#819); entries stored before #536 have none
-/// either. `init?` and `isValid` accept them, and the list shows them as waiting for
-/// a misspelling rather than claiming an effect they do not have.
+/// either. `init?` and `isValid` accept them; the list says what they still do
+/// (recognised, protected) rather than claiming a replacement they do not make.
 ///
 /// ### Why there is no language tag (#80 decision 9)
 ///
@@ -50,8 +55,9 @@ public struct VocabularyEntry: Codable, Identifiable, Equatable, Sendable {
     /// The canonical spelling. What replacements emit.
     public let term: String
 
-    /// What the engine produces instead. May be empty, and an entry whose variants
-    /// are empty does nothing — see `hasEffect`.
+    /// What the engine produces instead. May be empty: the entry then replaces
+    /// nothing exactly, and acts only through the fuzzy pass and the keyboard —
+    /// see `hasVariants` and `hasEffect`.
     public let variants: [String]
 
     /// The per-entry switch (#80 decision 8). The replacement is silent, so this and
@@ -59,6 +65,32 @@ public struct VocabularyEntry: Codable, Identifiable, Equatable, Sendable {
     public let isEnabled: Bool
 
     public let dateAdded: Date
+
+    /// Words that must appear near a match for a variant to apply, or empty for an
+    /// unconditional replacement — which is every entry stored so far.
+    ///
+    /// **Stored, not yet read for matching** (lot 1.10). It exists now so the file
+    /// format carries it before anything depends on it: an entry written by a build
+    /// that knows the field must still decode in one that does not, and the reverse.
+    /// `VocabularyReplacer` carries it on its rules and ignores it until the
+    /// conditional rule is designed.
+    public let contextWords: [String]
+
+    /// Where an entry came from, or nil for one stored before lot 1.10 (which were
+    /// all typed by hand or accepted from a suggestion).
+    public let origin: Origin?
+
+    /// Where an entry came from. A raw string so an unknown future value decodes as
+    /// nil rather than failing the whole file — see `init(from:)`.
+    public enum Origin: String, Codable, Sendable {
+        /// Typed in the add sheet.
+        case manual
+        /// Added from the keyboard's « Ajouter au vocabulaire » pill.
+        case keyboard
+        /// Accepted from the History suggestions (#512), or stored by automatic
+        /// learning from the user's corrections (lot 1.11, `VocabularyLearner`).
+        case learned
+    }
 
     /// Build an entry from user input, or refuse.
     ///
@@ -79,7 +111,9 @@ public struct VocabularyEntry: Codable, Identifiable, Equatable, Sendable {
                  variants: [String] = [],
                  isEnabled: Bool = true,
                  id: UUID = UUID(),
-                 dateAdded: Date = Date()) {
+                 dateAdded: Date = Date(),
+                 contextWords: [String] = [],
+                 origin: Origin? = nil) {
         let cleanTerm = term.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleanTerm.isEmpty, cleanTerm.count <= Self.maxFieldLength else { return nil }
 
@@ -98,6 +132,22 @@ public struct VocabularyEntry: Codable, Identifiable, Equatable, Sendable {
         self.variants = cleanVariants
         self.isEnabled = isEnabled
         self.dateAdded = dateAdded
+        self.contextWords = Self.cleanedContextWords(contextWords)
+        self.origin = origin
+    }
+
+    /// Context words trimmed, emptied ones and case duplicates dropped, by the
+    /// variants' rules.
+    private static func cleanedContextWords(_ words: [String]) -> [String] {
+        var seen = Set<String>()
+        var clean: [String] = []
+        for word in words {
+            let trimmed = word.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty, trimmed.count <= maxFieldLength else { continue }
+            guard seen.insert(trimmed.lowercased()).inserted else { continue }
+            clean.append(trimmed)
+        }
+        return clean
     }
 
     /// Whether an entry that came off disk still satisfies what `init?` enforces.
@@ -115,27 +165,41 @@ public struct VocabularyEntry: Codable, Identifiable, Equatable, Sendable {
     /// refuses, this refuses.
     public var isValid: Bool {
         let rebuilt = VocabularyEntry(
-            term: term, variants: variants, isEnabled: isEnabled, id: id, dateAdded: dateAdded
+            term: term, variants: variants, isEnabled: isEnabled, id: id, dateAdded: dateAdded,
+            contextWords: contextWords, origin: origin
         )
         return rebuilt == self
     }
 
-    /// Whether this entry can change a transcript at all (#536).
+    /// Whether this entry rewrites anything exactly: it has at least one variant.
+    ///
+    /// What used to be `hasEffect` (#536). Kept as its own question because three
+    /// places need precisely it: the replacer's idempotence filter (only an entry
+    /// with variants can emit its term exactly), a merge from History (which adds a
+    /// variant or adds nothing), and the sheet footer that invites a variant.
+    public var hasVariants: Bool {
+        !variants.isEmpty
+    }
+
+    /// Whether this entry can change a transcript at all.
     ///
     /// Separate from `isValid` on purpose, and the separation is the whole design:
     /// `isValid` decides what may be **stored**, and the store filters on it at load,
-    /// so folding this rule into it would silently delete every variant-less entry.
-    /// This decides what the entry **does**: the replacer emits nothing for an entry
-    /// that answers `false`, and the list says so — the entry is kept, listed, and flagged
-    /// on screen as waiting for a misspelling (#819).
+    /// so folding this rule into it would silently delete entries.
+    ///
+    /// Since lot 1.10 a term alone counts: the fuzzy pass recognises close spellings
+    /// of it (`VocabularyFuzzyMatcher.canRecognise`). A term too short for that pass
+    /// (`AI`, `Go`) and without variants still answers `false` — the keyboard still
+    /// protects it from autocorrect, which is what the list says on its row.
     public var hasEffect: Bool {
-        !variants.isEmpty
+        hasVariants || VocabularyFuzzyMatcher.canRecognise(term)
     }
 
     /// The same entry with its switch flipped. Used by the list's per-row toggle.
     public func enabled(_ newValue: Bool) -> VocabularyEntry {
         VocabularyEntry(
-            term: term, variants: variants, isEnabled: newValue, id: id, dateAdded: dateAdded
+            term: term, variants: variants, isEnabled: newValue, id: id, dateAdded: dateAdded,
+            contextWords: contextWords, origin: origin
         ) ?? self
     }
 
@@ -148,8 +212,23 @@ public struct VocabularyEntry: Codable, Identifiable, Equatable, Sendable {
     /// per-entry switch are kept: the entry is the same entry.
     public func addingVariants(_ newVariants: [String]) -> VocabularyEntry {
         VocabularyEntry(
-            term: term, variants: variants + newVariants, isEnabled: isEnabled, id: id, dateAdded: dateAdded
+            term: term, variants: variants + newVariants, isEnabled: isEnabled, id: id, dateAdded: dateAdded,
+            contextWords: contextWords, origin: origin
         ) ?? self
+    }
+
+    /// The same entry with the term and variants the edit sheet now holds.
+    ///
+    /// WHY a helper rather than a fresh `init?` in the sheet: the sheet only shows
+    /// the term and its variants, so building the entry from its two fields dropped
+    /// everything else, and an entry Ouispr learned on its own lost its origin (and
+    /// left « Appris automatiquement ») the moment it was corrected. Everything the
+    /// sheet does not show is carried over: id, date, switch, context words, origin.
+    public func editing(term newTerm: String, variants newVariants: [String]) -> VocabularyEntry? {
+        VocabularyEntry(
+            term: newTerm, variants: newVariants, isEnabled: isEnabled, id: id, dateAdded: dateAdded,
+            contextWords: contextWords, origin: origin
+        )
     }
 
     /// The variants as the add sheet writes them: one comma-separated line.
@@ -163,5 +242,43 @@ public struct VocabularyEntry: Codable, Identifiable, Equatable, Sendable {
     /// parse a user's line exactly the way the sheet does.
     public static func variants(fromLine line: String) -> [String] {
         line.split(separator: ",").map { String($0) }
+    }
+}
+
+// MARK: - Decoding older files
+
+extension VocabularyEntry {
+
+    private enum CodingKeys: String, CodingKey {
+        case id, term, variants, isEnabled, dateAdded, contextWords, origin
+    }
+
+    /// Decodes every file written so far: `contextWords` and `origin` arrived in
+    /// lot 1.10, so a file without them reads as unconditional and of unknown origin.
+    /// An `origin` this build does not know is read as nil rather than failing the
+    /// entry — and with it, through `[VocabularyEntry]`, the whole vocabulary.
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        term = try container.decode(String.self, forKey: .term)
+        variants = try container.decode([String].self, forKey: .variants)
+        isEnabled = try container.decode(Bool.self, forKey: .isEnabled)
+        dateAdded = try container.decode(Date.self, forKey: .dateAdded)
+        contextWords = try container.decodeIfPresent([String].self, forKey: .contextWords) ?? []
+        let rawOrigin = try? container.decodeIfPresent(String.self, forKey: .origin)
+        origin = rawOrigin.flatMap(Origin.init(rawValue:))
+    }
+
+    /// `contextWords` and `origin` are written only when they say something, so a
+    /// vocabulary that uses neither keeps the exact shape older builds wrote.
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(term, forKey: .term)
+        try container.encode(variants, forKey: .variants)
+        try container.encode(isEnabled, forKey: .isEnabled)
+        try container.encode(dateAdded, forKey: .dateAdded)
+        if !contextWords.isEmpty { try container.encode(contextWords, forKey: .contextWords) }
+        try container.encodeIfPresent(origin, forKey: .origin)
     }
 }

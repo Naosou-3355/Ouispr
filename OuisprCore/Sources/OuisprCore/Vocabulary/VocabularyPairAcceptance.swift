@@ -48,7 +48,7 @@ public enum VocabularyPairAcceptance: Equatable {
             self = .addVariant(updated)
             return
         }
-        guard let entry = VocabularyEntry(term: term, variants: [variant]), entry.hasEffect else { return nil }
+        guard let entry = VocabularyEntry(term: term, variants: [variant]), entry.hasVariants else { return nil }
         self = .newTerm(entry)
     }
 }

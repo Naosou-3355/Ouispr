@@ -16,6 +16,7 @@ Each file has the same four sections: **Sub-features** (each with its own stable
 | [`smart-modes`](smart-modes.md) | Smart Modes | Pro | Fan and settings; no rewrite (no Apple Intelligence) |
 | [`history`](history.md) | History of transcriptions | Pro | Empty state and settings |
 | [`vocabulary`](vocabulary.md) | Custom vocabulary | Pro | Yes, except its effect on a transcript |
+| [`vocabulary.keyboard-add`](vocabulary.keyboard-add.md) | Add to vocabulary from the keyboard, correction strip | Gratuit | Pill, strip and inbox yes (strip measured 2026-11-29); fuzzy effect in `swift test` |
 | [`voice-notes`](voice-notes.md) | Voice notes transcription | Pro | Keyboard reader and settings; no share sheet |
 | [`typing.autocorrect`](typing.autocorrect.md) | Autocorrect and suggestions | Gratuit | Yes, keys by coordinate |
 | [`typing.learned-words`](typing.learned-words.md) | Learned words | Gratuit | Yes |
@@ -31,7 +32,7 @@ Out of the map on purpose: the "Developer" section of Réglages (Debug builds on
 
 ## All IDs
 
-Every ID in this map, in one table: the 18 features first, then their 116 sub-features (in the order of the feature files), then the 56 screens of [screens.md](screens.md) — 190 IDs in all. **Gratuit/Pro** is the tier of the feature the ID belongs to. **Spécifique iOS** is « oui » when the ID has no Android equivalent to compare against: the keyboard-to-app hand-off and Full Access (an iOS keyboard extension cannot record and must ask for Full Access), return to the host app, Apple Intelligence (polish), the Dynamic Island (Live Activity, stopping standby), and the App Group check.
+Every ID in this map, in one table: the 19 features first, then their 123 sub-features (in the order of the feature files), then the 61 screens of [screens.md](screens.md) — 203 IDs in all. **Gratuit/Pro** is the tier of the feature the ID belongs to. **Spécifique iOS** is « oui » when the ID has no Android equivalent to compare against: the keyboard-to-app hand-off and Full Access (an iOS keyboard extension cannot record and must ask for Full Access), return to the host app, Apple Intelligence (polish), the Dynamic Island (Live Activity, stopping standby), and the App Group check.
 
 | ID | Gratuit/Pro | Spécifique iOS |
 | --- | --- | --- |
@@ -43,6 +44,7 @@ Every ID in this map, in one table: the 18 features first, then their 116 sub-fe
 | [`smart-modes`](smart-modes.md) | Pro | non |
 | [`history`](history.md) | Pro | non |
 | [`vocabulary`](vocabulary.md) | Pro | non |
+| [`vocabulary.keyboard-add`](vocabulary.keyboard-add.md) | Gratuit | non |
 | [`voice-notes`](voice-notes.md) | Pro | non |
 | [`typing.autocorrect`](typing.autocorrect.md) | Gratuit | non |
 | [`typing.learned-words`](typing.learned-words.md) | Gratuit | non |
@@ -105,6 +107,16 @@ Every ID in this map, in one table: the 18 features first, then their 116 sub-fe
 | `vocabulary.term-variants` | Pro | non |
 | `vocabulary.apply` | Pro | non |
 | `vocabulary.toggle` | Pro | non |
+| `vocabulary.auto-learn` | Pro | oui |
+| `vocabulary.auto-learn.notice` | Pro | non |
+| `vocabulary.auto-learn.cancel` | Pro | non |
+| `vocabulary.keyboard-add.offer` | Gratuit | non |
+| `vocabulary.keyboard-add.added` | Gratuit | non |
+| `vocabulary.keyboard-add.undo` | Gratuit | non |
+| `vocabulary.keyboard-add.strip` | Gratuit | non |
+| `vocabulary.keyboard-add.correct` | Gratuit | non |
+| `vocabulary.keyboard-add.keep` | Gratuit | non |
+| `vocabulary.term-alone` | Gratuit | non |
 | `voice-notes.share-in` | Pro | non |
 | `voice-notes.transcribe` | Pro | non |
 | `voice-notes.after-mode` | Pro | non |
@@ -186,6 +198,7 @@ Every ID in this map, in one table: the 18 features first, then their 116 sub-fe
 | `app.whats-new` | Gratuit | non |
 | `app.home` | Gratuit | non |
 | `app.recording` | Gratuit | non |
+| `app.recording.error` | Gratuit | non |
 | `app.history` | Pro | non |
 | `app.history.detail` | Pro | non |
 | `app.models` | Gratuit | non |
@@ -222,6 +235,11 @@ Every ID in this map, in one table: the 18 features first, then their 116 sub-fe
 | `kbd.voice-note-reader` | Pro | non |
 | `kbd.smart-mode-fan` | Pro | non |
 | `kbd.suggestions` | Gratuit | non |
+| `kbd.vocabulary-add` | Gratuit | non |
+| `kbd.vocabulary-added` | Gratuit | non |
+| `kbd.selection-strip` | Gratuit | non |
+| `kbd.selection-memorized` | Gratuit | non |
+| `kbd.selection-corrected` | Gratuit | non |
 | `sys.settings.full-access` | Gratuit | oui |
 | `share.voice-note` | Pro | non |
 | `widget.live-activity` | Gratuit | oui |
