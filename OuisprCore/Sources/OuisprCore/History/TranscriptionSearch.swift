@@ -8,10 +8,11 @@ import Foundation
 /// product decision with test cases attached (`ecole` must find `école`), and the
 /// app target has no test bundle. The view only owns the field and the list.
 ///
-/// WHY a linear filter and no index: the store caps the history at a few hundred
-/// short records held in memory (#453 allows at most 1000), so scanning them on
-/// every keystroke costs less than keeping an index in step with every append,
-/// edit and delete.
+/// WHY a linear filter and no index: the records are held in memory, and a scan over
+/// folded text is fast enough on every keystroke. The history has no cap any more, so
+/// the scan compares against `searchKey(for:)`, which `HistoryListingCache` computes
+/// once per record rather than once per keystroke (audit of 3 Dec 2026: folding every
+/// text on every pass cost 17.7 ms for 1,000 records on an M-series Mac).
 public enum TranscriptionSearch {
 
     /// Case- and diacritic-insensitive, so `ecole` and `Ecole` both find `école`
@@ -29,17 +30,24 @@ public enum TranscriptionSearch {
     /// A query that is empty once trimmed matches everything, which is what makes
     /// clearing the field restore the whole list.
     public static func matches(_ record: TranscriptionRecord, query: String) -> Bool {
-        let needle = normalized(query)
+        let needle = needle(for: query)
         guard !needle.isEmpty else { return true }
-        return contains(record.text, needle)
+        return keyContains(searchKey(for: record.text), needle)
     }
 
     /// The records `query` finds, in the order they were given (newest first, as
     /// the store keeps them).
     public static func filter(_ records: [TranscriptionRecord], query: String) -> [TranscriptionRecord] {
-        let needle = normalized(query)
+        filter(records, query: query) { searchKey(for: $0.text) }
+    }
+
+    /// `filter`, reading each record's folded text from `key` instead of folding it
+    /// again. `key` must return `searchKey(for: record.text)`.
+    static func filter(_ records: [TranscriptionRecord], query: String,
+                       key: (TranscriptionRecord) -> String) -> [TranscriptionRecord] {
+        let needle = needle(for: query)
         guard !needle.isEmpty else { return records }
-        return records.filter { contains($0.text, needle) }
+        return records.filter { keyContains(key($0), needle) }
     }
 
     /// What a search finds once the free window applies (Pro offer, 25 Nov 2026).
@@ -60,11 +68,17 @@ public enum TranscriptionSearch {
     /// what Pro would find.
     public static func search(_ records: [TranscriptionRecord], query: String,
                               now: Date, windowDays: Int, unlimited: Bool) -> Result {
-        let found = filter(records, query: query)
-        guard !unlimited, !normalized(query).isEmpty else {
+        limit(filter(records, query: query), query: query,
+              cutoff: unlimited ? nil : now.addingTimeInterval(-TimeInterval(windowDays) * 86_400))
+    }
+
+    /// The window `search` applies to what `filter` found: the records older than
+    /// `cutoff` are counted rather than shown. No cutoff (Pro) or an empty query
+    /// keeps everything.
+    static func limit(_ found: [TranscriptionRecord], query: String, cutoff: Date?) -> Result {
+        guard let cutoff, !normalized(query).isEmpty else {
             return Result(found: found, olderMatches: 0)
         }
-        let cutoff = now.addingTimeInterval(-TimeInterval(windowDays) * 86_400)
         let recent = found.filter { $0.createdAt >= cutoff }
         return Result(found: recent, olderMatches: found.count - recent.count)
     }
@@ -79,11 +93,31 @@ public enum TranscriptionSearch {
     /// are folded too, because they reach a text field as well.
     private static let apostrophes: Set<Character> = ["\u{2019}", "\u{2018}", "\u{02BC}"]
 
-    /// Whether `text` contains `needle`, the needle already trimmed and folded.
-    /// The text is folded here, on both sides of the comparison, so a curly
-    /// apostrophe in a transcript is found by a straight one in the query.
-    private static func contains(_ text: String, _ needle: String) -> Bool {
-        foldingApostrophes(text).range(of: needle, options: options) != nil
+    /// `text` as the search compares it: apostrophes folded to the straight one, then
+    /// case and diacritics folded (`options`), in one canonical form. A query is folded
+    /// the same way (`needle(for:)`), so a plain substring test on the two is the
+    /// case- and diacritic-insensitive match, and a curly apostrophe in a transcript is
+    /// found by a straight one in the query.
+    ///
+    /// WHY folded once rather than compared with `range(of:options:)`: the comparison
+    /// folds the text again on every call, and the history list calls it for every
+    /// record on every keystroke. This key is computed once per record and kept.
+    public static func searchKey(for text: String) -> String {
+        foldingApostrophes(text)
+            .folding(options: options, locale: nil)
+            .precomposedStringWithCanonicalMapping
+    }
+
+    /// Whether a folded text holds a folded needle. Literal: both sides are already in
+    /// the same folded, canonical form, so no further equivalence is needed.
+    private static func keyContains(_ key: String, _ needle: String) -> Bool {
+        key.range(of: needle, options: .literal) != nil
+    }
+
+    /// The folded query, or "" when it is empty once trimmed (which matches everything).
+    static func needle(for query: String) -> String {
+        let trimmed = normalized(query)
+        return trimmed.isEmpty ? "" : searchKey(for: trimmed)
     }
 
     private static func foldingApostrophes(_ string: String) -> String {

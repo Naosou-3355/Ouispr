@@ -52,34 +52,30 @@ struct HistoryView: View {
     /// Opens the Ouispr Pro window from the "older dictations" row, on its history.
     @State private var showsPaywall = false
 
-    /// What the query finds: free, the last `HistoryAvailability.freeSearchDays`
-    /// days, with a count of the older matches; with Pro, everything (Pro offer,
-    /// 25 Nov 2026). An empty query lists the whole history for everyone.
+    /// Builds `listing` once per change of the records, the query or the window, and
+    /// keeps each record's folded search text (audit of 3 Dec 2026: rebuilding it in
+    /// computed properties ran the whole search two to three times per keystroke).
+    /// Shared across openings of the screen, and never itself observed.
+    private var listingCache: HistoryListingCache { .shared }
+
+    /// What the query finds, newest first and filed by period: free, the last
+    /// `HistoryAvailability.freeSearchDays` days, with a count of the older matches;
+    /// with Pro, everything (Pro offer, 25 Nov 2026). An empty query lists the whole
+    /// history for everyone. Without the records that have no words and the repeats
+    /// that follow each other, as on Home.
     ///
-    /// Recomputed on every body pass, a linear scan of an in-memory list; see
-    /// `TranscriptionSearch`. The Pro status and the switch are touched first so the
-    /// window widens the moment either moves: the gate reads the App Group.
-    private var searchResult: TranscriptionSearch.Result {
+    /// The Pro status and the switch are touched first so the window widens the
+    /// moment either moves: the gate reads the App Group.
+    private var listing: HistoryListing {
         _ = proStatus.isProActive
         _ = switches.isOn(.history)
-        return TranscriptionSearch.search(
-            history.records,
+        return listingCache.listing(
+            for: history.records,
             query: query,
             now: Date(),
             windowDays: HistoryAvailability.freeSearchDays,
             unlimited: HistoryAvailability.searchIsUnlimited
         )
-    }
-
-    /// The records the query finds, newest first, in a stable order: a letter typed
-    /// narrows the list, it does not reshuffle it (audit of 26 Nov 2026, n°4). Without
-    /// the records that have no words and the repeats that follow each other, as on Home.
-    private var visibleRecords: [TranscriptionRecord] {
-        let sorted = searchResult.found.enumerated()
-            .sorted { $0.element.createdAt != $1.element.createdAt
-                ? $0.element.createdAt > $1.element.createdAt : $0.offset < $1.offset }
-            .map(\.element)
-        return DictationList.shown(sorted) { $0.text }
     }
 
     var body: some View {
@@ -220,7 +216,7 @@ struct HistoryView: View {
     /// empty in truth, and the row that says so stays visible instead.
     private var showsNoResults: Bool {
         !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && visibleRecords.isEmpty && searchResult.olderMatches == 0
+            && listing.isEmpty && listing.olderMatches == 0
     }
 
     /// Whether the history offers its search field: records to search, and History
@@ -232,8 +228,9 @@ struct HistoryView: View {
     /// The records under their periods, newest first, then the row that counts the
     /// older matches.
     private var recordRows: some View {
-        Group {
-            ForEach(DictationList.sections(visibleRecords, now: Date()) { $0.createdAt }, id: \.period) { section in
+        let listing = listing
+        return Group {
+            ForEach(listing.sections, id: \.period) { section in
                 Section {
                     // Rows act on the record's id, never on its position, so
                     // swipe-to-delete and the context menu work the same on a filtered list.
@@ -245,9 +242,9 @@ struct HistoryView: View {
                 }
             }
 
-            if searchResult.olderMatches > 0 && PremiumFlags.paywallVisible {
+            if listing.olderMatches > 0 && PremiumFlags.paywallVisible {
                 Section {
-                    olderMatchesRow(count: searchResult.olderMatches)
+                    olderMatchesRow(count: listing.olderMatches)
                 }
             }
         }
