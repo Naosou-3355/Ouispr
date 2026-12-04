@@ -74,29 +74,24 @@ struct SelectionCorrectionStrip: View {
     }
 }
 
-/// The bench's open-book-plus glyph and « Mémoriser », then « Mémorisé ✓ » in the accent
-/// for the confirmation. Shared by the strip's right cell and the single pill, so the two
-/// read as the same action.
+/// The bench's open-book-plus glyph and « Mémoriser », then the same book with its plus
+/// turned into a check and « Mémorisé » for the confirmation (Alex, 4 Dec 2026: all ink,
+/// nothing in the accent). Keeping the book in both states means the cell does not jump
+/// when it flips. Shared by the strip's right cell and the single pill, so the two read
+/// as the same action.
 struct MemorizeLabel: View {
     let isMemorized: Bool
 
     var body: some View {
         HStack(spacing: 5) {
-            if isMemorized {
-                Text("Memorized")
-                    .font(.system(size: 15, weight: .semibold))
-                Image(systemName: "checkmark")
-                    .font(.system(size: 13, weight: .semibold))
-            } else {
-                BookPlusGlyph()
-                    .stroke(style: StrokeStyle(lineWidth: 1.65, lineCap: .round, lineJoin: .round))
-                    .frame(width: 22, height: 18)
-                    .accessibilityHidden(true)
-                Text("Memorize")
-                    .font(.system(size: 15, weight: .semibold))
-            }
+            BookPlusGlyph(isChecked: isMemorized)
+                .stroke(style: StrokeStyle(lineWidth: 1.65, lineCap: .round, lineJoin: .round))
+                .frame(width: 22, height: 18)
+                .accessibilityHidden(true)
+            Text(isMemorized ? "Memorized" : "Memorize")
+                .font(.system(size: 15, weight: .semibold))
         }
-        .foregroundStyle(isMemorized ? Color.ouisprAccentText : Color.ouisprInk)
+        .foregroundStyle(Color.ouisprInk)
     }
 }
 
@@ -104,6 +99,9 @@ struct MemorizeLabel: View {
 /// drawn on a 24 × 20 grid and scaled to the frame. A Shape rather than an SF Symbol
 /// because no symbol has this exact drawing, and Alex chose this one.
 struct BookPlusGlyph: Shape {
+    /// Draws a check in the plus's place, once the term is memorized.
+    var isChecked = false
+
     func path(in rect: CGRect) -> Path {
         let sx = rect.width / 24, sy = rect.height / 20
         func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: rect.minX + x * sx, y: rect.minY + y * sy) }
@@ -117,11 +115,18 @@ struct BookPlusGlyph: Shape {
         // The start of the right page.
         path.move(to: pt(10, 3.5))
         path.addCurve(to: pt(15, 2.5), control1: pt(11.6, 2.7), control2: pt(13.3, 2.4))
-        // The plus.
-        path.move(to: pt(19.5, 6))
-        path.addLine(to: pt(19.5, 14))
-        path.move(to: pt(15.5, 10))
-        path.addLine(to: pt(23.5, 10))
+        if isChecked {
+            // The check, in the plus's box.
+            path.move(to: pt(15.5, 10.5))
+            path.addLine(to: pt(18.3, 13.3))
+            path.addLine(to: pt(23.3, 6.8))
+        } else {
+            // The plus.
+            path.move(to: pt(19.5, 6))
+            path.addLine(to: pt(19.5, 14))
+            path.move(to: pt(15.5, 10))
+            path.addLine(to: pt(23.5, 10))
+        }
         return path
     }
 }
