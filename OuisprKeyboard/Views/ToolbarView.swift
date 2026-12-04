@@ -275,15 +275,22 @@ struct ToolbarView: View {
     /// The height of the controls' row, their 44 pt touch frames.
     static let controlRowHeight: CGFloat = 44
 
-    /// Where the controls' centre goes in a bar of `height`: the middle of the band the
-    /// eye sees, from the glass's top edge to the top of the keys (Alex, 4 Dec 2026:
-    /// centred). Never so high that a glyph would leave the bar's top edge.
-    ///
-    /// No strip term since 4 Dec 2026: the « 17 pt of system glass » measured on 1 Dec was
-    /// the Apple keyboard's extra height, which iOS keeps after a keyboard switch, not
-    /// glass of its own. With the bar at 47 pt the band is ours from the first opening.
+    /// Where the controls' centre goes in a bar of `height`: halfway between the glass's
+    /// top edge and the top of the keys **when iOS draws its 17 pt strip above the
+    /// keyboard** (`systemStripAbove`), which it does in Messages and in every field after
+    /// a keyboard switch (Alex, 4 Dec 2026: « équidistance », constant). The keyboard cannot
+    /// tell whether the strip is there (view tree, window, traits all identical, measured
+    /// 3 Dec), so the one case without it (Safari's first opening) sits 8.5 pt above the
+    /// band's middle. Never so high that a glyph would leave the bar's top edge.
     static func controlCentreY(inBarOfHeight height: CGFloat) -> CGFloat {
-        max(InkBarsMicButton.glyphSide / 2, (height + gridTopInset) / 2)
+        max(InkBarsMicButton.glyphSide / 2, (height + gridTopInset - systemStripAbove) / 2)
+    }
+
+    /// The glass iOS draws above the keyboard's own view on iOS 26+ in most fields: 17 pt
+    /// (measured 1 and 4 Dec 2026, simulator and Alex's iPhone).
+    static var systemStripAbove: CGFloat {
+        if #available(iOS 26, *) { return 17 }
+        return 0
     }
 
     /// The bar's height, in both presentations, and the only copy of it: the
