@@ -355,6 +355,15 @@ struct OuisprApp: App {
         // this app is ever launched again — so this call is only about doing it as early as
         // possible on the app side.
         KeyboardLayoutPreference.migrateToPerLanguageLayoutsIfNeeded()
+
+        // Hold the polish debug ring to its seven-day window. The ring stores dictation
+        // text, and since #361 the keyboard appends to it without ever pruning, while
+        // the app pruned only when it polished something itself or the debug screen
+        // opened. A user who dictates only through the keyboard kept every dictation
+        // on disk with no limit. Off the main thread: the prune reads the whole file.
+        DispatchQueue.global(qos: .utility).async {
+            PolishEventStore.pruneOldEntries()
+        }
     }
 
     /// Run the launch work a boot launch deferred, and read the onboarding flag again
