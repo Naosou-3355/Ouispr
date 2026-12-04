@@ -87,13 +87,16 @@ final class KeyboardWaveformDriver: ObservableObject {
     /// Which animation `status` calls for.
     private func resolvedAnimation(for status: DictationStatus) -> WaveformAnimation {
         switch status {
-        case .recording:
+        // `.requested` too (lot 1.7): the listening screen's wave breathes from the tap,
+        // before the first level arrives, so it never shows a frozen line. Its levels
+        // are zeros until the recording starts.
+        case .requested, .recording:
             return .micLevels
         case .transcribing:
             return .sweep
         case .processing:
             return .travellingPeak
-        case .idle, .requested, .ready, .failed:
+        case .idle, .ready, .failed:
             return .still
         }
     }
@@ -191,7 +194,7 @@ final class KeyboardWaveformDriver: ObservableObject {
 
         switch animation {
         case .micLevels:
-            tickRecording()
+            tickRecording(elapsed: elapsed)
         case .sweep, .travellingPeak:
             processingPhase += ProcessingWaveform.phaseAdvance(for: animation, elapsedSeconds: elapsed)
         case .still:
@@ -202,18 +205,25 @@ final class KeyboardWaveformDriver: ObservableObject {
         logHeartbeatIfNeeded()
     }
 
-    private func tickRecording() {
+    /// Eases each bar toward its target. The factors are per 60 Hz frame and scaled
+    /// to the time that actually passed, so the bars move at the same speed whatever
+    /// rate the display link runs at, and a late frame catches up instead of lagging
+    /// (audit, 22 Nov 2026, finding 15: the easing depended on the frame rate).
+    private func tickRecording(elapsed: CFTimeInterval) {
         let targets = targetLevels()
         var updated = displayLevels
+        let frames = Float(min(max(elapsed, 0), 0.1) * 60)
+        let rise = 1 - pow(1 - smoothingFactor, frames)
+        let fall = pow(decayFactor, frames)
 
         for index in 0..<barCount {
             let target = targets[index]
             let current = updated[index]
 
             if target > current {
-                updated[index] = current + (target - current) * smoothingFactor
+                updated[index] = current + (target - current) * rise
             } else {
-                updated[index] = target + (current - target) * decayFactor
+                updated[index] = target + (current - target) * fall
             }
 
             if updated[index] < 0.005 {
@@ -312,69 +322,5 @@ final class KeyboardWaveformDriver: ObservableObject {
             middle,
             last
         )
-    }
-}
-
-struct KeyboardWaveformView: View {
-    let maxHeight: CGFloat
-    @ObservedObject var driver: KeyboardWaveformDriver
-
-    @Environment(\.colorScheme) private var colorScheme
-
-    private let barCount = 30
-    private let barSpacing: CGFloat = 2
-
-    var body: some View {
-        HStack(spacing: barSpacing) {
-            ForEach(0..<barCount, id: \.self) { index in
-                let height = barHeight(at: index)
-
-                Capsule()
-                    .fill(resolvedBarColor(at: index))
-                    .frame(height: height)
-            }
-        }
-        .frame(height: maxHeight)
-    }
-
-    /// Height of one bar under whichever animation is running.
-    ///
-    /// The two self-driven animations share the 4 pt floor: it is what keeps the
-    /// row reading as a waveform at rest rather than as a blank strip. The
-    /// travelling peak needs it more than the sine does -- its baseline is 0.05,
-    /// so most of its bars sit on that floor at any instant (#267).
-    private func barHeight(at index: Int) -> CGFloat {
-        let energy: Float
-        let minHeight: CGFloat
-
-        switch driver.animation {
-        case .sweep:
-            energy = driver.processingEnergy(at: index, phase: driver.processingPhase)
-            minHeight = 4
-        case .travellingPeak:
-            energy = ProcessingWaveform.level(
-                at: index,
-                peakPosition: ProcessingWaveform.peakPosition(phase: driver.processingPhase)
-            )
-            minHeight = 4
-        case .micLevels, .still:
-            energy = index < driver.displayLevels.count ? driver.displayLevels[index] : 0
-            minHeight = 2
-        }
-
-        return max(minHeight + CGFloat(energy) * (maxHeight - minHeight), minHeight)
-    }
-
-    private func resolvedBarColor(at index: Int) -> Color {
-        let center = Float(barCount - 1) / 2.0
-        let distanceFromCenter = abs(Float(index) - center) / center
-
-        if distanceFromCenter < 0.4 {
-            return .ouisprGradientStart
-        }
-
-        let opacity = Double(1.0 - distanceFromCenter) * 0.9 + 0.15
-        let barColor: Color = colorScheme == .dark ? .white : .gray
-        return barColor.opacity(opacity)
     }
 }

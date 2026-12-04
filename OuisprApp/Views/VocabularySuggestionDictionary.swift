@@ -102,3 +102,24 @@ final class KnownWordVerdicts: @unchecked Sendable {
         return verdict
     }
 }
+
+/// The `isKnownWord` the dictation's vocabulary pass asks before its fuzzy step
+/// rewrites a word into a term (lot 1.10, `VocabularyFuzzyMatcher`).
+///
+/// The same dictionary as the suggestions, with the languages a dictation can be in
+/// right now: the active one and English (see `VocabularySuggestionDictionary` for why
+/// English always). A dictation is transcribed on the main actor
+/// (`DictationCoordinator`), which is where `UITextChecker` must be asked. Asked from
+/// any other thread, it answers "known", which leaves the word alone.
+enum DictationKnownWords {
+
+    @MainActor
+    static func install() {
+        CustomVocabulary.isKnownWord = { word in
+            guard Thread.isMainThread else { return true }
+            return MainActor.assumeIsolated {
+                VocabularySuggestionDictionary(records: []).isKnown(word)
+            }
+        }
+    }
+}

@@ -164,6 +164,17 @@ public enum HapticFeedback {
         #endif
     }
 
+    /// Light impact when the keyboard's pill adds a selected word to the vocabulary
+    /// (lot 1.10). Light, like a voice note arriving: something was stored, and the
+    /// « Ajouté ✓ » on screen says the rest.
+    public static func vocabularyTermAdded() {
+        #if canImport(UIKit) && !os(macOS)
+        guard isEnabled() else { return }
+        lightGenerator.impactOccurred()
+        lightGenerator.prepare()
+        #endif
+    }
+
     /// Error notification feedback when an action is refused (e.g. mic tap during a model load).
     public static func actionRefused() {
         #if canImport(UIKit) && !os(macOS)
@@ -201,17 +212,6 @@ public enum HapticFeedback {
     /// Provides a stronger haptic cue when the user activates cursor movement
     /// mode by long-pressing the spacebar (Plan 04 feature).
     public static func trackpadActivated() {
-        #if canImport(UIKit) && !os(macOS)
-        guard isEnabled() else { return }
-        mediumGenerator.impactOccurred()
-        mediumGenerator.prepare()
-        #endif
-    }
-
-    /// Medium impact when a long press is recognised and opens something under the
-    /// finger: the Home mic's Smart Mode dial (#489). Heavier than the selection tick that
-    /// follows on each mode change, so the hand feels "it opened" and then "it moved".
-    public static func longPressRecognized() {
         #if canImport(UIKit) && !os(macOS)
         guard isEnabled() else { return }
         mediumGenerator.impactOccurred()

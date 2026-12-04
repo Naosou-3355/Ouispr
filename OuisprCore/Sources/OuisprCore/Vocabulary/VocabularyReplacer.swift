@@ -136,6 +136,11 @@ public enum VocabularyReplacer {
         let needsLeadingBoundary: Bool
         /// Whether a word boundary is required after the match.
         let needsTrailingBoundary: Bool
+        /// The entry's `contextWords` (lot 1.10). Carried so the conditional rule has
+        /// its input where the scan is; **not read yet** — every rule still applies
+        /// unconditionally, which is what an empty list means and what every stored
+        /// entry has.
+        var contextWords: [String] = []
     }
 
     /// A canonical term prepared once for the idempotence filter, which asks the
@@ -194,7 +199,8 @@ public enum VocabularyReplacer {
                     replacement: entry.term,
                     owner: entry.id,
                     needsLeadingBoundary: !isNonSpacedScript(variant.first),
-                    needsTrailingBoundary: !isNonSpacedScript(variant.last)
+                    needsTrailingBoundary: !isNonSpacedScript(variant.last),
+                    contextWords: entry.contextWords
                 ))
             }
         }
@@ -212,7 +218,7 @@ public enum VocabularyReplacer {
         // a term this pass can emit. An entry with no variants emits nothing (#819:
         // a term saved to watch), so its term cannot start a cycle and must not drop
         // another entry's variant that happens to sit inside it.
-        let terms = enabled.filter(\.hasEffect).map(ResolvedTerm.init)
+        let terms = enabled.filter(\.hasVariants).map(ResolvedTerm.init)
         var claimed = Set<String>()
         var rules: [Rule] = []
         for rule in candidates {
