@@ -156,6 +156,8 @@ Boot, build, install, launch, capture, and what a simulator cannot show. See `do
 
 **Smoke test:** `scripts/simulator-smoke-test.sh` runs the app → keyboard → app path headlessly in about two minutes and ends with `SMOKE PASS` or `SMOKE FAIL step N`. Run it while verifying any change to OuisprApp, OuisprKeyboard, onboarding or the App Group hand-off, and before a TestFlight cut. A pass is not a device validation. See `docs/agents/simulator-smoke-test.md`.
 
+**Keyboard geometry check:** `scripts/keyboard-geometry-check.sh` measures the band above the keys (height, ☰ and mic position) from simulator screenshots in Safari and Messages, at first opening and after a keyboard switch, and ends with `GEOMETRY PASS` or `GEOMETRY FAIL <check>`. Run it for any change to `ToolbarView`, the keyboard's height in `KeyboardViewController`, or the key grid. See `docs/agents/keyboard-geometry-check.md`.
+
 ### Verification and device tests
 
 - **`verify-ouispr-ios`** (`.claude/skills/verify-ouispr-ios/`): use it when a change to OuisprApp or OuisprKeyboard has to be seen working in the real app rather than in `swift test`, when a feature of its map (`.claude/skills/verify-ouispr-ios/features/README.md`) must be exercised, or when screens need re-capturing.
