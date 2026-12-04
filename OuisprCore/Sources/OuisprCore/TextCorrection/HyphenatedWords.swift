@@ -47,7 +47,7 @@ enum HyphenatedWords {
         return table
     }()
 
-    static let words: [String] = places + pronouns + questions + imperatives + family + nouns + reform
+    static let words: [String] = places + pronouns + questions + imperatives + family + nouns + reform + elisions
 
     static let places = [
         "peut-être", "là-bas", "là-haut", "là-dedans", "là-dessus", "là-dessous", "ici-bas",
@@ -101,6 +101,15 @@ enum HyphenatedWords {
         "week-end", "week-ends", "porte-monnaie", "porte-clés", "pique-nique", "hot-dog",
         "ping-pong", "haut-parleur", "micro-ondes", "faire-part", "passe-temps", "cache-cache",
         "chauve-souris"
+    ]
+
+    /// Elisions whose prefix the contraction expander does not know (it splits
+    /// c', d', j', l', m', n', s', t' and qu' only): « jusqua » → « jusqu'à ».
+    static let elisions = [
+        "jusqu'à", "jusqu'au", "jusqu'aux", "jusqu'ici", "jusqu'alors", "jusqu'en",
+        "lorsqu'il", "lorsqu'elle", "lorsqu'on", "lorsqu'ils", "lorsqu'elles",
+        "puisqu'il", "puisqu'elle", "puisqu'on", "puisqu'ils", "puisqu'elles",
+        "quoiqu'il", "quelqu'un", "quelqu'une", "presqu'île"
     ]
 
     /// Compound numbers from dix-sept to quatre-vingt-dix-neuf, the hyphens of the
