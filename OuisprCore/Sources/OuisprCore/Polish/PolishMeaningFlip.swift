@@ -114,8 +114,10 @@ public enum PolishMeaningFlip {
     static func persons(in keys: [String]) -> [String: Set<Int>] {
         var persons: [String: Set<Int>] = [:]
         for (index, word) in keys.enumerated() {
+            // An adverb in `-ment` sits where a verb would (`on a quasiment tout noté`)
+            // and says nothing about who acts: skipped, as the replay found it.
             guard word.count >= 3, !chainWords.contains(word), !nonVerbs.contains(word),
-                  !word.allSatisfy(\.isNumber) else { continue }
+                  !word.hasSuffix("ment"), !word.allSatisfy(\.isNumber) else { continue }
             var subject: Int?
             var position = index - 1
             var steps = 0
