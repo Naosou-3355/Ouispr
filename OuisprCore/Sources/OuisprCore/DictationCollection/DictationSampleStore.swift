@@ -23,6 +23,14 @@ import Foundation
 /// WHY one folder per sample rather than one JSON array like the history: the audio
 /// has to live in files anyway, and a folder per sample means a crash mid-write can
 /// cost at most that sample, never the collection.
+///
+/// **Kept out of backups, locked with the screen.** The collection is the user's
+/// voice: it leaves the phone only through an export the user starts. The folder is
+/// excluded from iCloud and computer backups, and on iOS its files use
+/// `completeUnlessOpen` protection, so they cannot be read while the phone is locked.
+/// WHY `completeUnlessOpen` and not `complete`: a dictation that ends just as the
+/// phone locks must still be able to create its files. Nothing is ever deleted for
+/// this: hardening only changes attributes.
 public final class DictationSampleStore: @unchecked Sendable {
 
     public static let shared = DictationSampleStore()
@@ -31,8 +39,13 @@ public final class DictationSampleStore: @unchecked Sendable {
     public static let enabledKey = "ouispr.dictationCollectionEnabled"
     public static let folderName = "DictationSamples"
     public static let manifestFileName = "manifest.json"
+    /// Every export archive's name starts with this, so stale ones can be found.
+    public static let exportFilePrefix = "Ouispr-dictees-"
 
     private let rootURL: URL?
+    private let exportDirectory: URL
+    /// Queue only: whether the root has been hardened in this process.
+    private var rootHardened = false
     private let defaults: UserDefaults
     // Serial: keeps the writes for one sample in the order they were asked for.
     private let queue = DispatchQueue(label: "ouispr.dictationSamples", qos: .utility)
@@ -42,10 +55,14 @@ public final class DictationSampleStore: @unchecked Sendable {
     ///   - rootURL: the collection folder. Defaults to the App Group container; the
     ///     tests pass a temporary folder.
     ///   - defaults: where the toggle lives.
+    ///   - exportDirectory: where export archives are written. Defaults to the
+    ///     temporary folder; the tests pass their own.
     init(rootURL: URL? = AppGroup.containerURL?.appendingPathComponent(DictationSampleStore.folderName),
-         defaults: UserDefaults = AppGroup.defaults) {
+         defaults: UserDefaults = AppGroup.defaults,
+         exportDirectory: URL = FileManager.default.temporaryDirectory) {
         self.rootURL = rootURL
         self.defaults = defaults
+        self.exportDirectory = exportDirectory
     }
 
     // MARK: - Toggle
@@ -83,8 +100,10 @@ public final class DictationSampleStore: @unchecked Sendable {
             guard let folder = folderURL(for: sample.id) else { return }
             do {
                 try fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
+                hardenRootIfNeeded()
                 let wav = WAVEncoder.encode(samples: samples, sampleRate: sampleRate)
-                try wav.write(to: folder.appendingPathComponent(DictationSample.audioFileName), options: .atomic)
+                try wav.write(to: folder.appendingPathComponent(DictationSample.audioFileName),
+                              options: Self.writeOptions)
                 try write(sample)
             } catch {
                 // A sample that failed to write is simply not collected; the dictation
@@ -127,6 +146,8 @@ public final class DictationSampleStore: @unchecked Sendable {
         queue.async { [self] in
             guard let rootURL else { return }
             try? fileManager.removeItem(at: rootURL)
+            // The next collection starts a new folder, which must be hardened again.
+            rootHardened = false
         }
     }
 
@@ -142,6 +163,7 @@ public final class DictationSampleStore: @unchecked Sendable {
                   let folders = try? fileManager.contentsOfDirectory(at: source, includingPropertiesForKeys: nil)
             else { return 0 }
             try? fileManager.createDirectory(at: rootURL, withIntermediateDirectories: true)
+            hardenRootIfNeeded()
             var added = 0
             for folder in folders {
                 guard let id = UUID(uuidString: folder.lastPathComponent),
@@ -160,6 +182,8 @@ public final class DictationSampleStore: @unchecked Sendable {
                     try? fileManager.removeItem(at: destination)
                 }
             }
+            // Copied files keep the source's attributes: bring them in line.
+            if added > 0 { applyProtection(under: rootURL) }
             return added
         }
     }
@@ -189,12 +213,13 @@ public final class DictationSampleStore: @unchecked Sendable {
             let samples = readAll().sorted { $0.createdAt < $1.createdAt }
             guard !samples.isEmpty else { throw CocoaError(.fileNoSuchFile) }
             try Self.encoder.encode(samples)
-                .write(to: rootURL.appendingPathComponent(Self.manifestFileName), options: .atomic)
+                .write(to: rootURL.appendingPathComponent(Self.manifestFileName), options: Self.writeOptions)
 
             let stamp = Self.fileStamp.string(from: now)
-            let destination = fileManager.temporaryDirectory
-                .appendingPathComponent("Ouispr-dictees-\(stamp).zip")
-            try? fileManager.removeItem(at: destination)
+            // An earlier archive is a full copy of the voice data: never leave two.
+            removeExportArchivesOnQueue()
+            let destination = exportDirectory
+                .appendingPathComponent("\(Self.exportFilePrefix)\(stamp).zip")
 
             var coordinationError: NSError?
             var copyError: Error?
@@ -207,7 +232,57 @@ public final class DictationSampleStore: @unchecked Sendable {
         }
     }
 
+    /// Delete every export archive left in the export folder. Call it once the share
+    /// sheet is closed: the archive's only purpose was to be sent, and the collection
+    /// itself is untouched.
+    public func removeExportArchives() {
+        queue.async { [self] in removeExportArchivesOnQueue() }
+    }
+
     // MARK: - Files (queue only)
+
+    private func removeExportArchivesOnQueue() {
+        guard let files = try? fileManager.contentsOfDirectory(at: exportDirectory, includingPropertiesForKeys: nil)
+        else { return }
+        for file in files where file.lastPathComponent.hasPrefix(Self.exportFilePrefix)
+            && file.pathExtension == "zip" {
+            try? fileManager.removeItem(at: file)
+        }
+    }
+
+    /// Once per process, on the first write: exclude the collection from backups and
+    /// protect what is already there. Failures are ignored: hardening must never cost
+    /// a sample.
+    private func hardenRootIfNeeded() {
+        guard !rootHardened, var rootURL, fileManager.fileExists(atPath: rootURL.path) else { return }
+        rootHardened = true
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? rootURL.setResourceValues(values)
+        applyProtection(under: rootURL)
+    }
+
+    /// iOS only (the attribute means nothing to the tests on the Mac): the folder's own
+    /// class is inherited by new files, existing files are upgraded one by one.
+    private func applyProtection(under folder: URL) {
+        #if os(iOS)
+        let attributes: [FileAttributeKey: Any] = [.protectionKey: FileProtectionType.completeUnlessOpen]
+        try? fileManager.setAttributes(attributes, ofItemAtPath: folder.path)
+        guard let enumerator = fileManager.enumerator(at: folder, includingPropertiesForKeys: nil) else { return }
+        for case let url as URL in enumerator {
+            try? fileManager.setAttributes(attributes, ofItemAtPath: url.path)
+        }
+        #endif
+    }
+
+    /// Atomic everywhere; on iOS, also unreadable while the phone is locked.
+    private static var writeOptions: Data.WritingOptions {
+        #if os(iOS)
+        return [.atomic, .completeFileProtectionUnlessOpen]
+        #else
+        return .atomic
+        #endif
+    }
 
     private func folderURL(for id: UUID) -> URL? {
         rootURL?.appendingPathComponent(id.uuidString, isDirectory: true)
@@ -221,7 +296,7 @@ public final class DictationSampleStore: @unchecked Sendable {
 
     private func write(_ sample: DictationSample) throws {
         guard let url = folderURL(for: sample.id)?.appendingPathComponent(DictationSample.metadataFileName) else { return }
-        try Self.encoder.encode(sample).write(to: url, options: .atomic)
+        try Self.encoder.encode(sample).write(to: url, options: Self.writeOptions)
     }
 
     private func readAll() -> [DictationSample] {
