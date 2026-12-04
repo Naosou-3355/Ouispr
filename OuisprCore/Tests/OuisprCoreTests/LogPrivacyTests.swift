@@ -176,6 +176,16 @@ final class LogPrivacyTests: XCTestCase {
         }
     }
 
+    /// Only the test build's drift retry line carries words, so only it is mirrored
+    /// to `os.log` as `.private`; every other event stays `.public`.
+    func testOnlyTheTestBuildDriftRetryLineCarriesUserText() {
+        XCTAssertTrue(LogEvent.driftRetrySpanReplaced(startMs: 0, endMs: 1, before: "a", after: "b",
+                                                      channel: .testBuild).carriesUserText)
+        XCTAssertFalse(LogEvent.driftRetrySpanReplaced(startMs: 0, endMs: 1, before: "a", after: "b",
+                                                       channel: .appStore).carriesUserText)
+        XCTAssertFalse(LogEvent.transcriptionCompleted(durationMs: 1, wordCount: 1, confidence: nil).carriesUserText)
+    }
+
     func testKeyboardTextInsertedHasNoAssociatedValues() {
         // keyboardTextInserted must have NO content parameter
         // We verify by checking its formatted output has no key=value pairs after the event name
