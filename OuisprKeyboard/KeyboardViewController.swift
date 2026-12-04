@@ -9,11 +9,12 @@ class KeyboardViewController: UIInputViewController {
 
     private var hostingController: UIHostingController<KeyboardRootView>?
     private var areaModeCancellable: AnyCancellable?
+    private var emojiSearchCancellable: AnyCancellable?
 
     /// Process-wide SuggestionState (see SuggestionState.shared). Per-controller
     /// instances leaked via SwiftUI @ObservedObject backing storage that survives
     /// KeyboardViewController.deinit; the singleton makes the leak benign.
-    private let suggestionState = SuggestionState.shared
+    let suggestionState = SuggestionState.shared
 
     /// The giellakbd-ios UICollectionView keyboard, added as a direct UIKit subview.
     /// WHY not wrapped in UIViewRepresentable: SwiftUI recreates representable views
@@ -43,8 +44,11 @@ class KeyboardViewController: UIInputViewController {
     /// is the same shape `builtNeedsGlobe` uses for the 4.4.1 globe. nil = never built yet.
     private var builtNumberRow: Bool?
 
+    /// The field keys (return key, « . », « / ») the current layout was built with.
+    private var builtHostField: HostFieldKeys?
+
     /// Delegate adapter that translates giellakbd-ios key events into Ouispr actions.
-    private var bridge: OuisprKeyboardBridge?
+    private(set) var bridge: OuisprKeyboardBridge?
 
     /// Explicit height constraint on inputView to prevent layout issues after app switch.
     /// WHY: Without this, iOS may not recalculate the keyboard height correctly when the
@@ -53,7 +57,7 @@ class KeyboardViewController: UIInputViewController {
     private var heightConstraint: NSLayoutConstraint?
 
     /// Height constraint for the SwiftUI hosting view (toolbar + recording overlay).
-    /// Changes from toolbarHeight (52pt) to full height when recording overlay is active.
+    /// Changes from toolbarHeight to full height when recording overlay is active.
     private var hostingHeightConstraint: NSLayoutConstraint?
 
     /// Idle-state bottom anchor: hosting sits directly above the keyboard.
@@ -68,8 +72,8 @@ class KeyboardViewController: UIInputViewController {
     /// keyboard area without leaving stripes off-screen.
     private var hostingBottomToInputBottom: NSLayoutConstraint?
 
-    /// Fixed toolbar height matching ToolbarView (52pt: 48pt content + 4pt top padding).
-    private let toolbarHeight: CGFloat = 52
+    /// The toolbar band's height, read from its single definition in `ToolbarView`.
+    private let toolbarHeight = ToolbarView.toolbarHeight
 
     /// Whether viewWillAppear has fired at least once. Guards the Combine handler
     /// from changing hosting height before the controller is registered with KeyboardState.
@@ -131,6 +135,11 @@ class KeyboardViewController: UIInputViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         PersistentLog.source = "KBD"
+        // Lot 1.9 (Alex, 28 Nov 2026): Ouispr is the dictation, so Apple's own dictation
+        // mic, bottom right under the keys, only competes with it. This public flag tells
+        // iOS the keyboard has its own dictation key; UIKit's header says the system key
+        // "will be disabled". Whether iOS also hides it is checked on device.
+        hasDictationKey = true
         // #23. The swizzle is installed before `main` by a load-time constructor. This is
         // a retry for the case where the private class was not yet loaded then, and it
         // runs here rather than at `viewWillAppear` because the surviving explanation for
@@ -189,6 +198,8 @@ class KeyboardViewController: UIInputViewController {
         let needsGlobe = needsInputModeSwitchKey
         builtNeedsGlobe = needsGlobe
         builtNumberRow = KeyboardLayouts.drawsDigitRow
+        HostFieldKeys.current = HostFieldKeys.read(textDocumentProxy)
+        builtHostField = HostFieldKeys.current
         let definition = KeyboardLayouts.current(needsGlobe: needsGlobe)
         let theme = Theme.current(for: traitCollection)
         let keyboard = GiellaKeyboardView(definition: definition, theme: theme)
@@ -271,7 +282,7 @@ class KeyboardViewController: UIInputViewController {
 
         // Prevent SwiftUI content from fighting the height constraint.
         // WHY: UIHostingController sets compression resistance at .defaultHigh (750).
-        // When content switches from RecordingOverlay (full height) to ToolbarView (52pt),
+        // When content switches from RecordingOverlay (full height) to ToolbarView (toolbarHeight),
         // the stale intrinsic size can compete with our constraint at equal priority.
         // NOTE: Only lower compression resistance, NOT content hugging — the hosting view
         // must be able to EXPAND to full height during recording overlay.
@@ -340,11 +351,13 @@ class KeyboardViewController: UIInputViewController {
         // --- 7. Wire post-transcription suggestion refresh ---
         // After dictation inserts text, update the suggestion bar with completions
         // for the last word of the transcription.
-        KeyboardState.shared.onTranscriptionInserted = { [weak self] in
+        KeyboardState.shared.onTranscriptionInserted = { [weak self] transcription in
             guard let self = self else { return }
             let context = self.textDocumentProxy.documentContextBeforeInput
             self.suggestionState.updateAsync(context: context)
             self.bridge?.updateCapitalization()
+            // Watched for a corrected word, for automatic learning (lot 1.11).
+            KeyboardVocabularyRetouch.shared.dictationInserted(transcription)
         }
 
         // --- 8. Wire post-undo cleanup (#266) ---
@@ -463,6 +476,7 @@ class KeyboardViewController: UIInputViewController {
         // ~200 ms UICollectionView teardown, so it only runs when the answer actually moved.
         // With the setting off the value is false in both orientations and this never fires.
         reloadIfNumberRowChanged(trigger: "viewWillAppear")
+        reloadIfHostFieldChanged(trigger: "viewWillAppear")
 
         // (Re)subscribe to the keyboard area mode here, not in viewDidLoad.
         // WHY: iOS caches UIInputViewController instances across app-switches and
@@ -476,7 +490,7 @@ class KeyboardViewController: UIInputViewController {
         // Force height recalculation when keyboard reappears (e.g., after app switch).
         // Without this, the inputView may retain a stale height from before the switch.
         let oldHeight = heightConstraint?.constant ?? -1
-        let newHeight = computeKeyboardHeight()
+        let newHeight = declaredKeyboardHeight()
         heightConstraint?.constant = newHeight
         PersistentLog.log(.diagnosticProbe(
             component: "KeyboardViewController",
@@ -565,6 +579,7 @@ class KeyboardViewController: UIInputViewController {
 
         // Contact names and text replacements (#873), re-read on every appearance
         // so a contact or replacement added meanwhile is picked up.
+        // Since lot 1.10 this also re-reads the user's vocabulary terms.
         suggestionState.refreshSupplementaryLexicon(from: self)
 
         // Set default opening layer from user preference.
@@ -614,6 +629,14 @@ class KeyboardViewController: UIInputViewController {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        // Lot 1.11: set again here, once the keyboard is attached to the text field. Set
+        // only in `viewDidLoad` (1.9), Apple's mic stayed under the keyboard on Alex's
+        // iPhone; LocalFlow (PR 34, Oct 2026) measured the same and fixed it here.
+        hasDictationKey = true
+
+        // Ouispr Beta: load the hidden capture page now, so a cold tap can dictate in
+        // the keyboard without waiting for it. A no-op in the everyday app.
+        InKeyboardDictation.shared.prewarm(in: view)
 
         // #23. `viewWillAppear` harvests at 0 ms, and on the first appearance of a fresh
         // extension process the arbiter's client state does not exist until roughly
@@ -625,6 +648,9 @@ class KeyboardViewController: UIInputViewController {
         // We log both sizes and constraint constants so we can detect priority mismatches
         // where iOS imposed a different height than we asked for.
         logLayoutSnapshot(action: "viewDidAppear_settled")
+
+        isSettledOnScreen = true
+        fitToolbarToBand()
 
         // #281: record which text field we settled into. Emitted here rather than
         // from viewWillAppear because reading the proxy costs a synchronous round
@@ -673,7 +699,14 @@ class KeyboardViewController: UIInputViewController {
                 self?.installInputViewHeightConstraint()
             }
         }
+        fitToolbarToBand()
     }
+
+    /// Whether the entry animation is over (`viewDidAppear` until `viewDidDisappear`).
+    /// The toolbar only follows the band from then on: during the entry transient the
+    /// input view is briefly ~504 pt (#92), and a toolbar sized to that would put the
+    /// ☰ and the mic mid-screen for a frame (#142).
+    private var isSettledOnScreen = false
 
     /// Installs the 999-priority height constraint on kbInputView. Called once
     /// (lazy) from the first viewDidLayoutSubviews via async dispatch. Adding
@@ -739,6 +772,7 @@ class KeyboardViewController: UIInputViewController {
         // We are off screen from here on, whether or not we keep ownership below
         // (#260): a detached controller must not adopt an ownerless dictation.
         isAttached = false
+        isSettledOnScreen = false
 
         // A finger held on backspace when iOS takes the keyboard away never produces a
         // touchesEnded, and the repeat timer was cleared by nothing else (#390).
@@ -773,6 +807,7 @@ class KeyboardViewController: UIInputViewController {
         // viewWillAppear re-subscribes on reattach.
         areaModeCancellable?.cancel()
         areaModeCancellable = nil
+        emojiSearchCancellable = nil // Releasing an AnyCancellable cancels it.
 
         // Issue #142: skip registerControllerDisappearance during an active
         // dictation session. iOS calls viewDidDisappear on the keyboard right
@@ -970,6 +1005,8 @@ class KeyboardViewController: UIInputViewController {
         // taller than Apple's. Setting to 0 restores Apple-matched cell height (#117).
         let bottomPadding: CGFloat = 0
         let total = keyGridHeight + toolbarHeight + bottomPadding
+        // The emoji search draws its keys at the letters' pitch (item 13).
+        EmojiSearchState.shared.letterRowPitch = keyGridHeight / CGFloat(KeyboardLayouts.drawsDigitRow ? 5 : 4)
         let screen = UIScreen.main.bounds.size
         PersistentLog.log(.diagnosticProbe(
             component: "KeyboardViewController",
@@ -1011,6 +1048,8 @@ class KeyboardViewController: UIInputViewController {
             .sink { [weak self] mode in
                 self?.applyAreaMode(mode)
             }
+        // Same lifecycle and the same synchronous delivery, for the same reasons.
+        emojiSearchCancellable = observeEmojiSearch()
     }
 
     /// React to a keyboard-area mode change: check that we are the controller
@@ -1135,7 +1174,7 @@ class KeyboardViewController: UIInputViewController {
 
         case .emoji:
             giellaKeyboard?.isHidden = true
-            let fullHeight = computeKeyboardHeight()
+            let fullHeight = declaredKeyboardHeight()
             hostingHeightConstraint?.constant = fullHeight
             setHostingExpanded(true)
             PersistentLog.log(.diagnosticProbe(
@@ -1267,9 +1306,12 @@ class KeyboardViewController: UIInputViewController {
         // recheck autocapitalization. This ensures shift state stays correct even when
         // the user moves the cursor to a different position in the text.
         bridge?.updateCapitalization()
+        bridge?.scheduleHostSettleCheck() // Retour 18: a sent message empties the field late.
         // The focused field may have changed (e.g. tapping another field in the
         // same app) — re-read its input traits (#200).
-        bridge?.refreshHostPolicy()
+        // …and the vocabulary pill follows the selection (lot 1.10).
+        refreshHostPolicyAndVocabularySelection()
+        reloadIfHostFieldChanged(trigger: "textDidChange")
     }
 
     override func selectionDidChange(_ textInput: UITextInput?) {
@@ -1288,7 +1330,9 @@ class KeyboardViewController: UIInputViewController {
         // Some hosts move focus between fields without emitting textDidChange.
         // Re-read the field's input traits so the autocorrect/suggestions policy
         // matches the newly-focused field (#200).
-        bridge?.refreshHostPolicy()
+        // …and the vocabulary pill follows the selection (lot 1.10).
+        refreshHostPolicyAndVocabularySelection()
+        reloadIfHostFieldChanged(trigger: "selectionDidChange")
     }
 
     // MARK: - Window Gesture Delay
@@ -1324,47 +1368,6 @@ class KeyboardViewController: UIInputViewController {
         disabledGestureHashes.removeAll()
     }
 
-    // MARK: - Language Change
-
-    /// Handles a language cycle from the toolbar's LanguageSwitcherView.
-    ///
-    /// WHY full rebuild: GiellaKeyboardView (UICollectionView) does not support
-    /// hot-swapping its KeyboardDefinition. The cleanest approach is to remove the
-    /// old view and create a new one with the updated definition. The ~200ms rebuild
-    /// is masked by the language code animation in the toolbar.
-    private func handleLanguageChange(_ newLang: SupportedLanguage) {
-        // 1. Reload suggestion/autocorrect dictionaries for the new language
-        suggestionState.setLanguage(newLang.rawValue)
-
-        // 2. Rebuild the keyboard grid with the new layout
-        reloadKeyboardLayout()
-
-        PersistentLog.log(.diagnosticProbe(
-            component: "KeyboardViewController",
-            instanceID: controllerID,
-            action: "languageChanged",
-            details: "lang=\(newLang.rawValue) layout=\(LayoutType.active.rawValue)"
-        ))
-    }
-
-    /// Handles a layout pick from the keyboard panel (#272).
-    ///
-    /// Only the active language's layout is on screen. A layout chosen for one of the
-    /// other rows is already stored, and costing the user a ~200 ms grid rebuild to
-    /// redraw the same keys is worse than doing nothing.
-    private func handleLayoutChange(_ layout: LayoutType, for language: SupportedLanguage) {
-        guard language == SupportedLanguage.active else { return }
-
-        reloadKeyboardLayout()
-
-        PersistentLog.log(.diagnosticProbe(
-            component: "KeyboardViewController",
-            instanceID: controllerID,
-            action: "layoutChanged",
-            details: "lang=\(language.rawValue) layout=\(LayoutType.active.rawValue)"
-        ))
-    }
-
     // MARK: - Number Row (#331)
 
     /// Rebuilds the grid when the digit row should appear or disappear, and only then.
@@ -1395,7 +1398,7 @@ class KeyboardViewController: UIInputViewController {
 
     /// Destroys the current GiellaKeyboardView and creates a new one
     /// with the current language and layout preferences from App Group.
-    private func reloadKeyboardLayout() {
+    func reloadKeyboardLayout() {
         guard let kbInputView = inputView else { return }
 
         PersistentLog.log(.diagnosticProbe(
@@ -1417,6 +1420,8 @@ class KeyboardViewController: UIInputViewController {
         let needsGlobe = needsInputModeSwitchKey
         builtNeedsGlobe = needsGlobe
         builtNumberRow = KeyboardLayouts.drawsDigitRow
+        HostFieldKeys.current = HostFieldKeys.read(textDocumentProxy)
+        builtHostField = HostFieldKeys.current
         let definition = KeyboardLayouts.current(needsGlobe: needsGlobe)
         let theme = Theme.current(for: traitCollection)
         let keyboard = GiellaKeyboardView(definition: definition, theme: theme)
@@ -1471,7 +1476,7 @@ class KeyboardViewController: UIInputViewController {
         // stale height constraint from before the rebuild, causing a visible gap
         // between the toolbar and the key grid.
         let oldHeightRL = heightConstraint?.constant ?? -1
-        let newHeightRL = computeKeyboardHeight()
+        let newHeightRL = declaredKeyboardHeight()
         heightConstraint?.constant = newHeightRL
         PersistentLog.log(.diagnosticProbe(
             component: "KeyboardViewController",
@@ -1505,6 +1510,122 @@ class KeyboardViewController: UIInputViewController {
     func toggleEmojiPicker() {
         KeyboardState.shared.toggleEmojiPresentation()
     }
+}
+
+// MARK: - Field keys
+
+extension KeyboardViewController {
+    /// Rebuilds the grid when the focused field wants another return key or bottom row
+    /// (Safari's address bar after Messages). Same guarded shape as the number row: the
+    /// rebuild is a full grid teardown, so it only runs when the answer moved.
+    func reloadIfHostFieldChanged(trigger: String) {
+        let field = HostFieldKeys.read(textDocumentProxy)
+        guard builtHostField != nil, builtHostField != field else { return }
+        PersistentLog.log(.diagnosticProbe(
+            component: "KeyboardViewController",
+            instanceID: controllerID,
+            action: "hostFieldReload",
+            details: "trigger=\(trigger) return=\(field.returnKey) dot=\(field.addsDot) slash=\(field.addsSlash)"
+        ))
+        reloadKeyboardLayout()
+    }
+}
+
+// MARK: - Emoji search height
+
+/// Item 13 (Alex, 1 Dec 2026, decision « Oui, ratios exacts d'Apple »): while the emoji
+/// search is open, the keyboard grows by one row, as Apple's does, so its letters keep
+/// their full size under the field and the results row.
+///
+/// This is the one place that moves the declared height (#166) on purpose, and it is
+/// fenced: only in `.emoji`, only on a phone in portrait, and every other site that
+/// sets the declared height goes through `declaredKeyboardHeight()`, so a rebuild or a
+/// reappearance cannot leave the keyboard grown or shrunk. Leaving the picker resets
+/// the search before the new mode's layout runs (`KeyboardState.areaMode`).
+extension KeyboardViewController {
+    /// Apple grows by 53 pt at 440 and at 375 pt (1.4 audit, measured on screen; the 63
+    /// first read off captures was 10 pt too much).
+    var emojiSearchExtraHeight: CGFloat {
+        guard EmojiSearchState.shared.isActive, KeyboardState.shared.areaMode == .emoji,
+              traitCollection.userInterfaceIdiom == .phone,
+              traitCollection.verticalSizeClass != .compact else { return 0 }
+        return 53
+    }
+
+    /// The height to declare: the computed one, plus the search's row while it shows.
+    func declaredKeyboardHeight() -> CGFloat {
+        computeKeyboardHeight() + emojiSearchExtraHeight
+    }
+
+    /// The subscription that applies each change, synchronously.
+    func observeEmojiSearch() -> AnyCancellable {
+        EmojiSearchState.shared.publisher.sink { [weak self] _ in self?.applyEmojiSearchHeight() }
+    }
+
+    /// Applies the search's growth or its end, in the same turn as the change.
+    func applyEmojiSearchHeight() {
+        assert(Thread.isMainThread, "applyEmojiSearchHeight mutates UIKit layout")
+        guard hasAppeared, heightConstraint != nil else { return }
+        let old = heightConstraint?.constant ?? -1
+        let new = declaredKeyboardHeight()
+        heightConstraint?.constant = new
+        if KeyboardState.shared.areaMode == .emoji {
+            hostingHeightConstraint?.constant = new
+        }
+        PersistentLog.log(.diagnosticProbe(
+            component: "KeyboardViewController",
+            instanceID: controllerID,
+            action: "emojiSearchHeight",
+            details: "old=\(old) new=\(new) active=\(EmojiSearchState.shared.isActive) mode=\(KeyboardState.shared.areaMode.rawValue)"
+        ))
+        inputView?.setNeedsLayout()
+        inputView?.layoutIfNeeded()
+    }
+}
+
+// MARK: - Toolbar band fit
+
+/// WHY an extension: keeps the class body under the type_body_length limit.
+/// Same file, so it keeps access to the class's private members.
+extension KeyboardViewController {
+    /// The hosting view takes the height iOS actually gave the keyboard, so nothing
+    /// sits under an empty strip of glass:
+    /// - in `.keys`, the toolbar fills the whole band above the grid, and the ☰ and the
+    ///   mic stay centred in it;
+    /// - in `.emoji`, the picker reaches the top edge, its search field where Apple's is.
+    ///
+    /// WHY (Alex, 1 Dec 2026, captures): on the iPhone the band above the keys is
+    /// 58 pt, and 87 pt after a dictation, while the toolbar is 36 pt pinned to the
+    /// grid: iOS gives the keyboard more height than it declares, and every extra point
+    /// sat above the icons, which read as pushed down onto the keys. This only moves
+    /// the hosting view's *top* into space the keyboard already has; the declared
+    /// height is untouched (#166), and nothing pins the input view to its content, so
+    /// the size cannot feed back into it. The other modes keep their heights: the fan's
+    /// rows are mapped to the height it was opened with.
+    private func fitToolbarToBand() {
+        let mode = KeyboardState.shared.areaMode
+        guard mode == .keys || mode == .emoji,
+              let constraint = hostingHeightConstraint,
+              let inputHeight = inputView?.bounds.height,
+              let gridHeight = giellaKeyboard?.frame.height, gridHeight > 0 else { return }
+        let declared = mode == .keys ? toolbarHeight : toolbarHeight + gridHeight + emojiSearchExtraHeight
+        let actual = mode == .keys ? inputHeight - gridHeight : inputHeight
+        // Outside the settled window, or on an absurd surplus, keep the declared height.
+        let target = isSettledOnScreen && actual <= declared + Self.maxBandSurplus
+            ? max(declared, actual) : declared
+        guard abs(constraint.constant - target) > 0.5 else { return }
+        constraint.constant = target
+        PersistentLog.log(.diagnosticProbe(
+            component: "KeyboardViewController",
+            instanceID: controllerID,
+            action: "hostingFitInput",
+            details: "mode=\(mode.rawValue) actual=\(Int(actual)) declared=\(Int(declared)) input=\(Int(inputHeight)) grid=\(Int(gridHeight))"
+        ))
+    }
+
+    /// The largest surplus the toolbar absorbs. Read on Alex's captures: about 16 pt
+    /// at rest, about 45 pt after a dictation. Anything larger is a transient.
+    private static let maxBandSurplus: CGFloat = 80
 }
 
 // MARK: - Notification names for keyboard internal communication

@@ -42,4 +42,23 @@ public struct VocabularySuggestionIgnoreList {
         let stored = keys.union([pair.id])
         defaults.set(stored.sorted(), forKey: SharedKeys.vocabularySuggestionsIgnored)
     }
+
+    // MARK: - Automatic learning (lot 1.11)
+
+    /// The key a cancelled learned pair is remembered under. Prefixed and carrying a
+    /// `→`, so it can never equal a folded spelling the miner compares its tokens with.
+    static func learnedKey(source: String, target: String) -> String {
+        "learned|\(VocabularyLearningLedger.sourceKey(source))→\(target)"
+    }
+
+    /// Remember a learned pair the user cancelled, so it is never learned again.
+    public func ignoreLearned(source: String, target: String) {
+        let stored = keys.union([Self.learnedKey(source: source, target: target)])
+        defaults.set(stored.sorted(), forKey: SharedKeys.vocabularySuggestionsIgnored)
+    }
+
+    /// Whether a pair was cancelled once and must not be learned again.
+    public func isLearnedIgnored(source: String, target: String) -> Bool {
+        keys.contains(Self.learnedKey(source: source, target: target))
+    }
 }

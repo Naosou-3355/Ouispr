@@ -76,7 +76,13 @@ struct DictationCollectionView: View {
         }
         .sheet(isPresented: Binding(
             get: { exportURL != nil },
-            set: { if !$0 { exportURL = nil } }
+            set: {
+                guard !$0 else { return }
+                exportURL = nil
+                // The archive was only there to be sent: do not leave a copy of the
+                // voice data in the app's temporary folder.
+                store.removeExportArchives()
+            }
         )) {
             if let exportURL {
                 CollectionShareSheet(items: [exportURL])
@@ -175,6 +181,8 @@ private struct DictationSampleDetailView: View {
             let untouched = sample.correction == nil && trimmed == sample.finalText
             guard !untouched, trimmed != sample.correction else { return }
             store.setCorrection(trimmed, for: sample.id)
+            // The « Bonne version » is evidence for automatic learning (lot 1.11).
+            VocabularyLearner.shared.learn(fromCorrection: trimmed, of: sample)
             onChange()
         }
     }
@@ -192,11 +200,24 @@ private struct DictationSampleDetailView: View {
 }
 
 /// The system share sheet, for AirDrop to the Mac.
+///
+/// WHY the exclusions: the archive holds the user's voice, and it is meant for their
+/// own Mac. iOS cannot limit the sheet to AirDrop, so the system's own routes to other
+/// people (Messages, Mail, social networks, clipboard, print) are removed. Third-party
+/// apps still appear: iOS gives no way to hide them.
 private struct CollectionShareSheet: UIViewControllerRepresentable {
     let items: [Any]
 
     func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: items, applicationActivities: nil)
+        let controller = UIActivityViewController(activityItems: items, applicationActivities: nil)
+        controller.excludedActivityTypes = [
+            .message, .mail, .print, .copyToPasteboard, .assignToContact,
+            .saveToCameraRoll, .addToReadingList, .openInIBooks, .markupAsPDF,
+            .postToFacebook, .postToTwitter, .postToWeibo, .postToTencentWeibo,
+            .postToFlickr, .postToVimeo, .sharePlay,
+            .collaborationInviteWithLink, .collaborationCopyLink
+        ]
+        return controller
     }
 
     func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
