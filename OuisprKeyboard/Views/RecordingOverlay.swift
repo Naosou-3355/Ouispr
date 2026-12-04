@@ -66,6 +66,9 @@ struct RecordingOverlay: View {
     var body: some View {
         VStack(spacing: 0) {
             topRow
+                // Above the wave and the word: the ✕ and ✓ touch zones overflow the row
+                // downward (`WidenedTouchZone`), and a later sibling would sit over them.
+                .zIndex(1)
 
             // WHY Spacers and no GeometryReader around the whole: on the first frame the
             // hosting view may still be at toolbar height before growing to the
@@ -150,6 +153,18 @@ struct RecordingOverlay: View {
     private static let morphStartHold: TimeInterval = 0.05
     /// Set by `morph()` when the spring is to play; the task above plays it.
     @State private var morphRequested = false
+    /// Whether the ✕ has landed in its slot. Apart from `isMorphed` so its flight has
+    /// its own spring (`crossFlight`).
+    @State private var isCrossLanded = false
+
+    /// The ✕ and ✓'s box.
+    private static let markSide: CGFloat = 26
+
+    /// The ✕'s flight across the bar: no overshoot (Alex's video of the 1.4 (80),
+    /// 3 Dec 2026). With the morph's bounce, a flight of 300 pt and more overshot its slot
+    /// by about 13 pt, past the screen's edge, and the ✕ came back clipped.
+    private static let crossFlight = Animation.spring(response: 0.35, dampingFraction: 1)
+
     /// The glyphs' opacity, which is all that changes under Reduce Motion.
     @State private var glyphOpacity: Double = 1
 
@@ -181,6 +196,7 @@ struct RecordingOverlay: View {
             try? await Task.sleep(nanoseconds: UInt64(Self.morphStartHold * 1_000_000_000))
             guard !Task.isCancelled else { return }
             withAnimation(InkBarsMicButton.morphSpring) { isMorphed = true }
+            withAnimation(Self.crossFlight) { isCrossLanded = true }
         }
     }
 
@@ -206,6 +222,7 @@ struct RecordingOverlay: View {
             morphRequested = true
         } else {
             isMorphed = true
+            isCrossLanded = true
             if reduceMotion {
                 // Reduce Motion: no stroke moves, the glyphs fade in.
                 glyphOpacity = 0
@@ -229,9 +246,10 @@ struct RecordingOverlay: View {
             onCancel()
         } label: {
             glyph(isMorphed ? InkMicGlyph.cross.strokes : InkMicGlyph.leftBarOnly)
-                .offset(x: isMorphed ? 0 : travel)
+                .offset(x: isCrossLanded ? 0 : travel)
+                .widenedTouchZone(growing: .topLeading)
         }
-        .buttonStyle(GlassPressStyle(pressedScale: 0.88, pressedOpacity: 0.7))
+        .buttonStyle(ZonePressStyle(glyphAnchor: WidenedTouchZone.glyphAnchor(at: .topLeading)))
         .opacity(cancellable ? 1 : 0)
         .disabled(!cancellable)
         .accessibilityHidden(!cancellable)
@@ -259,18 +277,23 @@ struct RecordingOverlay: View {
         } label: {
             glyph(isMorphed ? InkMicGlyph.check.strokes : InkMicGlyph.barsWithoutLeft)
                 .opacity(greyed && isMorphed ? 0.35 : 1)
+                .widenedTouchZone(growing: .topTrailing)
         }
-        .buttonStyle(GlassPressStyle(pressedScale: 0.88, pressedOpacity: 0.7))
+        .buttonStyle(ZonePressStyle(glyphAnchor: WidenedTouchZone.glyphAnchor(at: .topTrailing)))
         .disabled(!confirmable)
         .accessibilityLabel(Text("Confirm", comment: "VoiceOver name of the ✓ that ends a dictation and writes it, on the keyboard's listening screen: « Valider » (lot 1.5)."))
     }
 
-    /// One bare ink glyph in the mic's 26 pt box, centred in a 56 × 44 target (Apple's
-    /// 44 pt minimum), the mic's own slot.
+    /// One bare ink glyph, centred in a 56 × 44 target (Apple's 44 pt minimum), the mic's
+    /// own slot. Before the morph, the bars in the bar mic's box, so they start exactly
+    /// where and as big as it drew them; ✕ and ✓ in a 26 pt box, grown with the morph's
+    /// spring (Alex's video of the 1.4 (80): the bars jumped from 22 to 26 pt as the
+    /// listening screen came up).
     private func glyph(_ strokes: [InkStroke]) -> some View {
-        InkStrokesShape(strokes)
+        let side = isMorphed ? Self.markSide : InkBarsMicButton.glyphSide
+        return InkStrokesShape(strokes)
             .fill(Color.ouisprInk)
-            .frame(width: 26, height: 26)
+            .frame(width: side, height: side)
             .opacity(glyphOpacity)
             .frame(width: 56, height: 44)
             // A keyboard extension delivers no touch on fully transparent pixels: without
@@ -319,6 +342,59 @@ struct RecordingOverlay: View {
         } else {
             Color.clear
         }
+    }
+}
+
+// MARK: - Wide touch zones (Alex, 3 Dec 2026)
+
+/// The ✕ and the ✓ answer far beyond their glyphs: « très simple de valider ou
+/// d'arrêter » a transcription without aiming.
+///
+/// WHY it can grow this much: while the overlay is up the key grid is hidden, and under
+/// the top row there is only the wave and the state word, nothing to tap. Each zone is
+/// 120 × 100 pt, about 2.7 times Apple's 44 pt minimum each way, from its corner of the
+/// overlay toward the middle and down; the two stay clear of the wave (about 108 pt
+/// wide, centred) on every iPhone, landscape included.
+///
+/// WHY by overflow and not `contentShape` alone: a keyboard extension delivers no touch
+/// on fully transparent pixels, `contentShape` or not (`InkBarsMicButton`), so the zone
+/// is a real near-invisible fill. The glyph keeps its 56 × 44 slot and its place: the
+/// zone's 56 × 44 corner is laid out in the slot and the rest overflows it.
+///
+/// The price: a resting thumb on the ✕ side cancels a dictation more easily too.
+enum WidenedTouchZone {
+    static let slot = CGSize(width: 56, height: 44)
+    static let size = CGSize(width: 120, height: 100)
+
+    /// Where the glyph's centre falls in the zone, as the zone's unit point, so a press
+    /// shrinks toward the glyph and the glyph does not slide.
+    static func glyphAnchor(at corner: Alignment) -> UnitPoint {
+        let x = slot.width / 2 / size.width
+        let y = slot.height / 2 / size.height
+        return corner == .topTrailing ? UnitPoint(x: 1 - x, y: y) : UnitPoint(x: x, y: y)
+    }
+}
+
+private extension View {
+    /// Lays the view out in its 56 × 44 slot, its touch zone overflowing from `corner`.
+    func widenedTouchZone(growing corner: Alignment) -> some View {
+        frame(width: WidenedTouchZone.size.width, height: WidenedTouchZone.size.height, alignment: corner)
+            .background(Color.black.opacity(0.001))
+            .contentShape(Rectangle())
+            .frame(width: WidenedTouchZone.slot.width, height: WidenedTouchZone.slot.height, alignment: corner)
+    }
+}
+
+/// `GlassPressStyle`'s press (0.88, 70 %), scaled about the glyph rather than the zone's
+/// centre, which is 30 to 40 pt away from it.
+private struct ZonePressStyle: ButtonStyle {
+    let glyphAnchor: UnitPoint
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.88 : 1, anchor: glyphAnchor)
+            .opacity(configuration.isPressed ? 0.7 : 1)
+            .animation(.easeOut(duration: Motion.quick), value: configuration.isPressed)
     }
 }
 

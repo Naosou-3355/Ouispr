@@ -256,12 +256,32 @@ struct ToolbarView: View {
     // MARK: - Band geometry (Alex, 1 Dec 2026: Apple's ratio, icons over « a » and « p »)
 
     /// The bar's side inset, so the end controls' centres sit over the first and last
-    /// keys of the top row, as Apple's own end icons do. Every layout's top row is ten
-    /// equal cells, so the first key's centre is a twentieth of the width in; the end
-    /// slots are `micPillWidth` wide. Negative on a phone (−6 pt at 440 pt): the slots
-    /// overhang the edge, their glyphs do not.
+    /// keys of the top row, as Apple's own end icons do, `endNudge` further in. Every
+    /// layout's top row is ten equal cells, so the first key's centre is a twentieth of
+    /// the width in; the end slots are `micPillWidth` wide. Negative on a phone (−3 pt at
+    /// 440 pt): the slots overhang the edge, their glyphs do not.
     static func sideInset(forWidth width: CGFloat) -> CGFloat {
-        width / 20 - micPillWidth / 2
+        width / 20 - micPillWidth / 2 + endNudge
+    }
+
+    /// How far inside the first and last keys' centres the end controls sit: 3 pt.
+    ///
+    /// Alex, 3 Dec 2026: the ☰ and the mic « légèrement plus grandes » (22 pt, was 20),
+    /// with more even margins. Bigger in the same place, their ink came closer to the
+    /// keyboard's rounded corner where iOS draws no strip above the bar (1.4 to 2.3 pt
+    /// clear from 375 to 440 pt wide, computed with the corner's ~28 pt radius). 3 pt in
+    /// gives 3.2 to 4.8 pt, more than the 20 pt glyphs had, the ✓ of the listening screen
+    /// included, and brings the side margin (≈17 pt at 440) between the ones under the
+    /// glyphs (≈14) and above them (≈23). Still over « a » and « p »: 3 pt of a 40 pt key.
+    static let endNudge: CGFloat = 3
+
+    /// How much further in the right end sits than the left: the mic's ink is wider than
+    /// the ☰'s (bars at ±9 units plus 2.5 of half-width, against ±9 for the ☰'s bar ends,
+    /// in units of `glyphSide` / 24), so with mirrored centres its margin to the edge was
+    /// 2.3 pt smaller (measured 14.3 against 16.7 pt at 440 pt wide). Moving it in by the
+    /// difference gives both ink margins the same width, Apple's equal margins (3 Dec 2026).
+    static var trailingInkBalance: CGFloat {
+        (11.5 - 9) * InkBarsMicButton.glyphSide / 24
     }
 
     /// The glass iOS draws *above* the keyboard's own view on iOS 26+, measured on the
@@ -287,7 +307,18 @@ struct ToolbarView: View {
         return max(InkBarsMicButton.glyphSide / 2, bandCentre) + cornerClearanceDrop
     }
 
-    /// How far below the band's centre the controls sit: 4 pt on iOS 26+, 0 before.
+    /// How far below the band's centre the controls sit: 6.25 pt on iOS 26+, 0 before.
+    ///
+    /// 6.25 since 3 Dec 2026 (was 4; Alex's choice after measuring Apple's keyboard on
+    /// the 402 and 440 pt simulators and his iPhone capture). Apple draws no end icons in
+    /// its top band; its suggestions sit at 0.46 of the band's height. Where iOS draws no
+    /// strip above the bar (Safari, Settings, at opening), 4 left the ink 3.6 to 5.3 pt
+    /// under the glass's top, 2.3 pt above that ratio and against the rounded corner;
+    /// 6.25 puts it on the ratio and about 2 pt further from the corner. Accepted price:
+    /// where the strip is there (Messages) the icons sit lower than the ratio, since the
+    /// keyboard cannot tell the two states apart and the declared height is off-limits.
+    ///
+    /// Before 3 Dec 2026:
     ///
     /// Alex's iPhone, Messages, 3 Dec 2026: ☰ and the mic clipped by the keyboard's
     /// rounded corner. Some fields come up without `systemStripAbove` (iOS or the host
@@ -304,7 +335,7 @@ struct ToolbarView: View {
     /// A value inside the bar, not the bar's height: the declared height does not move
     /// (#166).
     static var cornerClearanceDrop: CGFloat {
-        if #available(iOS 26, *) { return 4 }
+        if #available(iOS 26, *) { return 6.25 }
         return 0
     }
 
@@ -788,12 +819,24 @@ struct ToolbarView: View {
         .padding(.leading, 6)
         .frame(maxWidth: .infinity)
         .onAppear {
+            // Reduce Motion: the hint stays still (audit of 3 Dec 2026). An endless slow
+            // drift is exactly the motion that setting asks to stop; the arrow alone still
+            // says where to look.
+            guard !reduceMotion else { return }
             // Assigned inside the animation and never reset: the hint has no other
             // states, so there is nothing here to cancel and stack the way
             // `AnimatedMicButton` has to.
             withAnimation(.easeInOut(duration: 2).repeatForever(autoreverses: true)) {
                 hintDrift = 3
             }
+        }
+        .onChange(of: reduceMotion) { _, isReduced in
+            // Turned on while the hint drifts: a non-animated assignment replaces the
+            // endless animation and parks the hint.
+            guard isReduced else { return }
+            var still = Transaction()
+            still.disablesAnimations = true
+            withTransaction(still) { hintDrift = 0 }
         }
     }
 
@@ -1213,8 +1256,9 @@ struct ToolbarView: View {
     private static let micPillWidth: CGFloat = 56
 
     /// Space before the centre content when the ☰ is evicted: cancels the negative
-    /// side inset (−6 to −9 pt from 440 to 375 pt wide) and leaves about 6 pt.
-    private static let evictedLeadingGuard: CGFloat = 14
+    /// side inset (−3 to −6 pt from 440 to 375 pt wide, `endNudge` included) and leaves
+    /// about 6 pt, where it was before the nudge.
+    private static let evictedLeadingGuard: CGFloat = 11
 
     /// Height of the bar's capsule controls (the vocabulary pill, the correction cells).
     ///
@@ -1329,7 +1373,8 @@ struct ToolbarBandLayout: ViewModifier {
     func body(content: Content) -> some View {
         GeometryReader { geo in
             content
-                .padding(.horizontal, ToolbarView.sideInset(forWidth: geo.size.width))
+                .padding(.leading, ToolbarView.sideInset(forWidth: geo.size.width))
+                .padding(.trailing, ToolbarView.sideInset(forWidth: geo.size.width) + ToolbarView.trailingInkBalance)
                 .frame(width: geo.size.width, height: ToolbarView.controlRowHeight)
                 .position(x: geo.size.width / 2,
                           y: ToolbarView.controlCentreY(inBarOfHeight: geo.size.height))

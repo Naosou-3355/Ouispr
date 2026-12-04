@@ -2,6 +2,7 @@
 // Onboarding step: guide the user to add the Ouispr keyboard, with auto-detection.
 import SwiftUI
 import UIKit
+import os
 import OuisprCore
 
 /// Guides the user through adding the Ouispr keyboard in iOS Settings.
@@ -177,7 +178,7 @@ struct KeyboardSetupPage: View {
                 }
             }
             #if DEBUG
-            print("[KeyboardSetupPage] scenePhase changed to: \(newPhase)")
+            OuisprLogger.app.debug("KeyboardSetupPage: scenePhase changed to \(String(describing: newPhase), privacy: .public)")
             #endif
         }
         .onChange(of: keyboardDetected) { detected in

@@ -501,6 +501,9 @@ struct OuisprApp: App {
                         PersistentLog.log(.appWillResignActive)
                     case .background:
                         PersistentLog.log(.appDidEnterBackground)
+                        // The history is written off the main thread: make sure the
+                        // last dictation is on disk before iOS can suspend the app.
+                        TranscriptionHistoryStore.flushPendingWrites()
                         // The voice note screen lasts one activation (#620).
                         VoiceNoteProcessor.shared.appWentToBackground()
 
