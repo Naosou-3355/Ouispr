@@ -258,11 +258,16 @@ struct ToolbarView: View {
     /// The bar's side inset, so the end controls' centres sit over the gap between the
     /// top row's first two keys and its last two (Alex, 4 Dec 2026; was over the first
     /// and last keys, 3 pt in). Every layout's top row is ten equal cells, so that gap is
-    /// a tenth of the width in; the end slots are `micPillWidth` wide. Both glyphs are
-    /// symmetric about their centre, so mirrored centres give mirrored ink.
+    /// one cell in from the row's edge inset; the end slots are `micPillWidth` wide. Both
+    /// glyphs are symmetric about their centre, so mirrored centres give mirrored ink.
+    /// Measured at 402 pt: the A|Z gap at 43.0 pt, which this gives exactly.
     static func sideInset(forWidth width: CGFloat) -> CGFloat {
-        width / 10 - micPillWidth / 2
+        gridRowEdgeInset + (width - 2 * gridRowEdgeInset) / 10 - micPillWidth / 2
     }
+
+    /// The key rows' own side margin on a phone: `KeyboardView.rowEdgeInset` (3.5 pt),
+    /// mirrored here because that one is private to the vendored grid. Keep in sync.
+    static let gridRowEdgeInset: CGFloat = 3.5
 
     /// The key grid's own margin above the top row's keys (measured 5.7 pt).
     static let gridTopInset: CGFloat = 5.7
@@ -1201,7 +1206,7 @@ struct ToolbarView: View {
     private static let micPillWidth: CGFloat = 56
 
     /// Space before the centre content when the ☰ is evicted. 0 since 4 Dec 2026: the
-    /// side inset is positive now that the ends sit over the key gaps (about 9.5 to 16 pt
+    /// side inset is positive now that the ends sit over the key gaps (about 12 to 19 pt
     /// from 375 to 440 pt wide), which already keeps the content off the edge.
     private static let evictedLeadingGuard: CGFloat = 0
 
