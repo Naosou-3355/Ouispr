@@ -9,7 +9,8 @@ import Foundation
 /// app target has no test bundle. The view only owns the field and the list.
 ///
 /// WHY a linear filter and no index: the records are held in memory, and a scan over
-/// folded text is fast enough on every keystroke. The history has no cap any more, so
+/// folded text is fast enough on every keystroke (`SearchTerms` judges each distinct
+/// word of the history once per query, not each occurrence). The history has no cap any more, so
 /// the scan compares against `searchKey(for:)`, which `HistoryListingCache` computes
 /// once per record rather than once per keystroke (audit of 3 Dec 2026: folding every
 /// text on every pass cost 17.7 ms for 1,000 records on an M-series Mac).
@@ -29,25 +30,47 @@ public enum TranscriptionSearch {
     ///
     /// A query that is empty once trimmed matches everything, which is what makes
     /// clearing the field restore the whole list.
+    ///
+    /// Found: the folded query inside the folded text (the #621 rule), or every word
+    /// of the query finding a word of the text (`SearchTerms`, study of 25 Nov 2026).
+    /// For one record alone the typo-tolerant pass is tried when the strict one fails.
     public static func matches(_ record: TranscriptionRecord, query: String) -> Bool {
-        let needle = needle(for: query)
-        guard !needle.isEmpty else { return true }
-        return keyContains(searchKey(for: record.text), needle)
+        !filter([record], query: query).isEmpty
     }
 
     /// The records `query` finds, in the order they were given (newest first, as
     /// the store keeps them).
     public static func filter(_ records: [TranscriptionRecord], query: String) -> [TranscriptionRecord] {
-        filter(records, query: query) { searchKey(for: $0.text) }
+        filterReportingTolerance(records, query: query) { record in
+            let key = searchKey(for: record.text)
+            return (key, SearchTerms.foldedWords(of: key))
+        }.found
     }
 
-    /// `filter`, reading each record's folded text from `key` instead of folding it
-    /// again. `key` must return `searchKey(for: record.text)`.
-    static func filter(_ records: [TranscriptionRecord], query: String,
-                       key: (TranscriptionRecord) -> String) -> [TranscriptionRecord] {
+    /// `filter`, reading each record's folded text and words from `facts` instead of
+    /// computing them again. `facts` must return `searchKey(for: record.text)` and
+    /// `SearchTerms.foldedWords(of:)` of that key.
+    ///
+    /// WHY two passes: typos are forgiven only when the strict rule finds nothing at
+    /// all, so a query typed right is never diluted by near-spellings (`maison` must
+    /// not list every `raison`). `tolerant` says which pass found the records, so the
+    /// rows highlight with the same rule.
+    static func filterReportingTolerance(
+        _ records: [TranscriptionRecord], query: String,
+        facts: (TranscriptionRecord) -> (key: String, words: [String])
+    ) -> (found: [TranscriptionRecord], tolerant: Bool) {
         let needle = needle(for: query)
-        guard !needle.isEmpty else { return records }
-        return records.filter { keyContains(key($0), needle) }
+        guard !needle.isEmpty else { return (records, false) }
+
+        let strict = SearchTerms(query: query)
+        let found = records.filter { record in
+            let fact = facts(record)
+            return keyContains(fact.key, needle) || strict.matches(words: fact.words)
+        }
+        guard found.isEmpty, !strict.isEmpty else { return (found, false) }
+
+        let tolerant = SearchTerms(query: query, tolerant: true)
+        return (records.filter { tolerant.matches(words: facts($0).words) }, true)
     }
 
     /// What a search finds once the free window applies (Pro offer, 25 Nov 2026).

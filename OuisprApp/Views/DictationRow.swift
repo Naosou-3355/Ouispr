@@ -18,6 +18,9 @@ struct DictationRow: View {
     /// False inside a `List`, which pads its rows itself and holds them to
     /// `defaultMinListRowHeight`: the row's own 12 pt and 72 pt would come on top.
     var pads = true
+    /// The search's words, drawn in bold where the text holds them (history search,
+    /// study of 25 Nov 2026). Nil outside a search.
+    var highlight: SearchTerms?
 
     @ScaledMetric(relativeTo: .body) private var minHeight: CGFloat = 72
 
@@ -25,7 +28,7 @@ struct DictationRow: View {
         // First text baselines: the time sits on the first line of the text, not
         // centred against two lines.
         HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(verbatim: record.text)
+            Text(displayedText)
                 .font(.body)
                 .foregroundStyle(Color.ouisprTextPrimary)
                 .lineLimit(2)
@@ -47,6 +50,26 @@ struct DictationRow: View {
         .frame(minHeight: pads ? minHeight : nil, alignment: .center)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: - Highlight
+
+extension DictationRow {
+    /// The text, with the words the search found in bold. Bold and not a colour:
+    /// the design is ink only (Alex, 19 Nov 2026), and weight reads in both themes and
+    /// with Increase Contrast.
+    ///
+    /// Only the first 300 characters are scanned: two lines never show more.
+    var displayedText: AttributedString {
+        var attributed = AttributedString(record.text)
+        guard let highlight else { return attributed }
+        for range in highlight.highlights(in: record.text, maxCharacters: 300) {
+            guard let lower = AttributedString.Index(range.lowerBound, within: attributed),
+                  let upper = AttributedString.Index(range.upperBound, within: attributed) else { continue }
+            attributed[lower..<upper].font = .body.weight(.bold)
+        }
+        return attributed
     }
 }
 

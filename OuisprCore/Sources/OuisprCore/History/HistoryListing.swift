@@ -9,6 +9,9 @@ public struct HistoryListing {
     public let sections: [(period: DictationList.Period, items: [TranscriptionRecord])]
     /// See `TranscriptionSearch.Result.olderMatches`.
     public let olderMatches: Int
+    /// Whether the rows were found with typos forgiven (`SearchTerms.tolerant`), so
+    /// the rows highlight with the same rule.
+    public var tolerant = false
 
     /// Whether no row is listed (older matches aside).
     public var isEmpty: Bool { sections.isEmpty }
@@ -51,12 +54,14 @@ public final class HistoryListingCache {
     private struct Facts {
         let text: String
         let searchKey: String
+        let words: [String]
         let repeatKey: String
         let hasWords: Bool
 
         init(_ text: String) {
             self.text = text
             searchKey = TranscriptionSearch.searchKey(for: text)
+            words = SearchTerms.foldedWords(of: searchKey)
             repeatKey = DictationList.repeatKey(text)
             hasWords = DictationList.hasWords(text)
         }
@@ -91,8 +96,11 @@ public final class HistoryListingCache {
         // Deleted records are forgotten once they would make up half of what is kept.
         if facts.count > 2 * max(input.records.count, 64) { facts = [:] }
 
-        // `TranscriptionSearch.search`, with the folded texts read from the cache.
-        let found = TranscriptionSearch.filter(input.records, query: input.query) { facts(for: $0).searchKey }
+        // `TranscriptionSearch.search`, with the folded texts and words read from the cache.
+        let (found, tolerant) = TranscriptionSearch.filterReportingTolerance(input.records, query: input.query) {
+            let fact = facts(for: $0)
+            return (fact.searchKey, fact.words)
+        }
         let cutoff = input.unlimited ? nil : now.addingTimeInterval(-TimeInterval(input.windowDays) * 86_400)
         let result = TranscriptionSearch.limit(found, query: input.query, cutoff: cutoff)
 
@@ -108,7 +116,7 @@ public final class HistoryListingCache {
         let shown = DictationList.droppingRepeatedKeys(withWords, key: { facts(for: $0).repeatKey })
 
         let sections = DictationList.sections(shown, now: now, calendar: calendar) { $0.createdAt }
-        return HistoryListing(sections: sections, olderMatches: result.olderMatches)
+        return HistoryListing(sections: sections, olderMatches: result.olderMatches, tolerant: tolerant)
     }
 
     private func facts(for record: TranscriptionRecord) -> Facts {

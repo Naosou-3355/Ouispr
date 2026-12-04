@@ -52,6 +52,10 @@ struct HistoryView: View {
     /// Opens the Ouispr Pro window from the "older dictations" row, on its history.
     @State private var showsPaywall = false
 
+    /// The dictations close in meaning to the query, found after the word search
+    /// (`SemanticHistoryIndex`), and the query they answer.
+    @State private var nearby = NearbyResult()
+
     /// Builds `listing` once per change of the records, the query or the window, and
     /// keeps each record's folded search text (audit of 3 Dec 2026: rebuilding it in
     /// computed properties ran the whole search two to three times per keystroke).
@@ -124,6 +128,71 @@ struct HistoryView: View {
             }
         }
         .paywallCover(isPresented: $showsPaywall, entry: .feature(.history))
+        // The meaning vectors are computed once per launch, in the background, from the
+        // moment the history opens, so the first search answers at once.
+        .task(priority: .utility) {
+            guard isAvailable else { return }
+            await SemanticHistoryIndex.shared.prepare(history.records)
+        }
+        .task(id: NearbyKey(query: trimmedQuery, recordCount: history.records.count)) {
+            await findNearby()
+        }
+    }
+
+    // MARK: - Meaning
+
+    struct NearbyResult: Equatable {
+        var query = ""
+        var ids: [UUID] = []
+    }
+
+    struct NearbyKey: Equatable {
+        let query: String
+        let recordCount: Int
+    }
+
+    private var trimmedQuery: String {
+        query.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Searches by meaning a moment after the last keystroke, off the main thread.
+    ///
+    /// WHY after a pause: the word search answers on every keystroke; the meaning
+    /// search costs a model pass on the query, and a half-typed word has no meaning.
+    /// 300 ms is the usual search-as-you-type debounce. The task is cancelled by the
+    /// next keystroke (`task(id:)`), and the index stops as soon as it notices.
+    ///
+    /// The previous results stay on screen while the next ones are computed, so the
+    /// section does not blink at every letter.
+    private func findNearby() async {
+        let query = trimmedQuery
+        guard query.count >= SemanticHistoryIndex.minimumQueryLength, isAvailable else {
+            nearby = NearbyResult(query: query, ids: [])
+            return
+        }
+        try? await Task.sleep(for: .milliseconds(300))
+        guard !Task.isCancelled else { return }
+
+        let listing = listing
+        let shown = Set(listing.sections.flatMap { $0.items.map(\.id) })
+        // The free window applies to meaning as it does to words.
+        let cutoff = HistoryAvailability.searchIsUnlimited ? nil
+            : Date().addingTimeInterval(-TimeInterval(HistoryAvailability.freeSearchDays) * 86_400)
+        let candidates = history.records.filter { record in
+            cutoff.map { record.createdAt >= $0 } ?? true
+        }
+        let ids = await SemanticHistoryIndex.shared.nearest(to: query, in: candidates, excluding: shown)
+        guard !Task.isCancelled else { return }
+        nearby = NearbyResult(query: query, ids: ids)
+    }
+
+    /// The meaning results to list: none of what the word search lists, none for a
+    /// query too short to have a meaning.
+    private func nearbyRecords(besides listing: HistoryListing) -> [TranscriptionRecord] {
+        guard trimmedQuery.count >= SemanticHistoryIndex.minimumQueryLength, !nearby.ids.isEmpty else { return [] }
+        let shown = Set(listing.sections.flatMap { $0.items.map(\.id) })
+        let byID = Dictionary(history.records.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return nearby.ids.compactMap { id in shown.contains(id) ? nil : byID[id] }
     }
 
     // MARK: - Sheet list
@@ -214,9 +283,16 @@ struct HistoryView: View {
 
     /// Nothing found at all. With older matches past the free window the list is not
     /// empty in truth, and the row that says so stays visible instead.
+    ///
+    /// WHY it waits for the meaning search: the state would otherwise flash for the
+    /// 300 ms before a dictation close in meaning shows up.
     private var showsNoResults: Bool {
-        !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let listing = listing
+        let meaningIsDone = nearby.query == trimmedQuery
+            || trimmedQuery.count < SemanticHistoryIndex.minimumQueryLength
+        return !trimmedQuery.isEmpty
             && listing.isEmpty && listing.olderMatches == 0
+            && meaningIsDone && nearbyRecords(besides: listing).isEmpty
     }
 
     /// Whether the history offers its search field: records to search, and History
@@ -229,16 +305,31 @@ struct HistoryView: View {
     /// older matches.
     private var recordRows: some View {
         let listing = listing
+        // One per pass: it remembers its verdict for every word it has judged.
+        let highlight = trimmedQuery.isEmpty ? nil : SearchTerms(query: query, tolerant: listing.tolerant)
+        let closeInMeaning = nearbyRecords(besides: listing)
         return Group {
             ForEach(listing.sections, id: \.period) { section in
                 Section {
                     // Rows act on the record's id, never on its position, so
                     // swipe-to-delete and the context menu work the same on a filtered list.
                     ForEach(section.items) { record in
-                        row(record)
+                        row(record, highlight: highlight)
                     }
                 } header: {
                     Text(periodName(section.period))
+                }
+            }
+
+            // Under the word results, never mixed into them: a dictation that holds
+            // the words comes first, one that only means the same comes after.
+            if !closeInMeaning.isEmpty {
+                Section {
+                    ForEach(closeInMeaning) { record in
+                        row(record, highlight: nil)
+                    }
+                } header: {
+                    Text("Close in meaning")
                 }
             }
 
@@ -251,14 +342,14 @@ struct HistoryView: View {
         .proFeatureContent(isAvailable: isAvailable)
     }
 
-    private func row(_ record: TranscriptionRecord) -> some View {
+    private func row(_ record: TranscriptionRecord, highlight: SearchTerms?) -> some View {
         Button {
             // Guarded as well as locked below: a switched-off history is shown, not
             // opened (#216 decision 5).
             guard isAvailable else { return }
             selection = record
         } label: {
-            DictationRow(record: record, pads: false)
+            DictationRow(record: record, pads: false, highlight: highlight)
         }
         // Flat (contrôle V1.1): the list's own surface, no glass on a row.
         .listRowBackground(Color.ouisprSurface)
