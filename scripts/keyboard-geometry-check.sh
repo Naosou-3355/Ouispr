@@ -33,9 +33,10 @@
 set -euo pipefail
 
 # --- Reference values ---------------------------------------------------------------
-# Those of build 1.4 (84), commit de333b4, measured on 2026-12-04 on an iPhone 17
-# (402 x 874 pt), iOS 27.2, dark appearance. A deliberate change to the band updates
-# them here, in one place, with the build and date it was measured on.
+# Those of build 1.4 (85), commit dd0a392 (band contents centred when the strip is
+# there), measured on 2026-12-04 on an iPhone 17 (402 x 874 pt), iOS 27.2, dark
+# appearance. A deliberate change to the band updates them here, in one place, with the
+# build and date it was measured on.
 
 # Glass top -> top of the key row, in points: without the system strip iOS sometimes
 # draws above third-party keyboards, and with it (17 pt more).
@@ -48,9 +49,17 @@ export GEO_BAND_TOL=1.5
 export GEO_EXPECT_STRIP="safari-first:no safari-switch:any messages-first:yes messages-switch:any"
 # Our own view never moves relative to the keys: bottom of the ☰ and mic ink to the top
 # of the key row, in points.
-export GEO_MENU_BELOW=18.7
-export GEO_MIC_BELOW=16.7
+export GEO_MENU_BELOW=27.0
+export GEO_MIC_BELOW=25.0
 export GEO_VIEW_TOL=1.0
+# Where the glyphs' centre sits in the band, 0 at the glass top, 1 at the keys. With the
+# strip it must be halfway (Alex, 4 Dec 2026: « équidistance », constant). Without it
+# (Safari's first opening) the keyboard cannot tell the strip is missing (probe of
+# 4 Dec 2026: window, screen, superview chain, layout guide, safe areas all identical),
+# so the glyphs sit 8.5 pt above the middle: 0.338 measured, recorded, not a goal.
+export GEO_RATIO_STRIP=0.50
+export GEO_RATIO_NO_STRIP=0.338
+export GEO_RATIO_TOL=0.03
 # ☰ centred over the A|Z gap, mic over the O|P gap (Alex, 4 Dec 2026), in points.
 export GEO_GAP_TOL=1.0
 # A switch may add the 17 pt strip, never more (the band once doubled).

@@ -93,9 +93,10 @@ def median(values):
 def measure(png, width_pt, height_pt):
     im = Image(png)
     sc = im.w / width_pt
-    # Glass colour: the empty glass under the bottom row, centre of the screen.
+    # Glass colour: the empty glass under the bottom row, between the globe and the home
+    # indicator (the indicator, lighter, sits at the centre on some captures).
     glass = median([im.lum(x, y) for y in range(im.h - int(14 * sc), im.h - int(7 * sc))
-                    for x in range(int(im.w * 0.45), int(im.w * 0.55), 4)])
+                    for x in range(int(im.w * 0.18), int(im.w * 0.27), 4)])
     key_len = int(im.w * 0.055)
     # Keys are lighter than the glass (dark appearance: ~60 against ~31-34). The glass
     # between keys takes a tint from what is behind it (up to ~44 over Safari's
@@ -204,6 +205,9 @@ def check(directory):
         want = expect.get(s, "any")
         if strip != "?" and want != "any" and strip != want:
             failures.append(f"{s}: system strip {'present' if strip == 'yes' else 'absent'}, expected {'present' if want == 'yes' else 'absent'}")
+        ratio_want = {"yes": f("GEO_RATIO_STRIP"), "no": f("GEO_RATIO_NO_STRIP")}.get(strip)
+        if ratio_want is not None and abs(m["ratio"] - ratio_want) > f("GEO_RATIO_TOL"):
+            failures.append(f"{s}: glyph centre at {m['ratio']:.3f} of the band, expected {ratio_want} (±{f('GEO_RATIO_TOL')})")
         d_menu = m["menu"]["cx"] - m["gapAZ"]
         d_mic = m["mic"]["cx"] - m["gapOP"]
         if abs(d_menu) > gap_tol:

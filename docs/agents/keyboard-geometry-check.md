@@ -50,14 +50,16 @@ Every value comes from the screenshot pixels (dark appearance), not from the cod
 
 ## What is checked
 
-The checks run against the reference values at the top of `scripts/keyboard-geometry-check.sh`, which are those of build 1.4 (84) on an iPhone 17 running iOS 27.2:
+The checks run against the reference values at the top of `scripts/keyboard-geometry-check.sh`, which are those of build 1.4 (85) on an iPhone 17 running iOS 27.2:
 
 | Check | Reference |
 | --- | --- |
 | Band, no strip / with strip | 52.3 / 69.3 pt, ±1.5 (anything else fails) |
 | Strip expected | none at `safari-first`, present at `messages-first`; either after a switch (that one is iOS's choice) |
 | ☰ over A\|Z, mic over O\|P | within 1 pt |
-| Our view never moves: ink bottom → keys | ☰ 18.7 pt, mic 16.7 pt, ±1 |
+| Glyph centre in the band, with strip | 0.50 (halfway between glass top and keys), ±0.03 |
+| Glyph centre in the band, no strip (Safari's first opening) | 0.338, ±0.03: recorded, the keyboard cannot tell the strip is missing |
+| Our view never moves: ink bottom → keys | ☰ 27.0 pt, mic 25.0 pt, ±1 |
 | Growth after a switch | at most 17 pt (+1.5): the strip, never a doubled band |
 
 A deliberate change to the band updates these values in that one place, with the build and the date of the new measurement.
