@@ -1255,6 +1255,18 @@
         }
       }
     },
+    "Close in meaning" : {
+      "comment" : "History search: header of the dictations close in meaning to the query, with none of its words.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Proches par le sens"
+          }
+        }
+      }
+    },
     "Closes the list" : {
       "comment" : "Home: accessibility hint of the mode name at the foot of the open mode tile (iOS 26+); activating it closes the tile (lot 1.13).",
       "localizations" : {
