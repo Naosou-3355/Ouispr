@@ -410,11 +410,10 @@ final class OuisprKeyboardBridge: NSObject,
 
         // Insert the character. When on shifted/capslock page, the key definition
         // already contains the uppercase character, so we insert as-is.
-        let mirrorBefore = mirrorLength()
-        controller?.textDocumentProxy.insertText(character)
-        observeMirror(before: mirrorBefore, inserted: character.count)
+        // In French, « " » writes « or » with its no-break space (`FrenchQuotes`).
+        let inserted = insertKeyText(character)
         secondToLastInsertedCharacter = lastInsertedCharacter
-        lastInsertedCharacter = character
+        lastInsertedCharacter = inserted
 
         #if DEBUG
         // #530 probe: our own insert, measured immediately. If the mirror does not
@@ -455,9 +454,11 @@ final class OuisprKeyboardBridge: NSObject,
         // mirror stayed at 49 — and every character count taken off the mirror after
         // that over-counted. Bracketing the call is what catches it.
         let contextBefore = controller?.textDocumentProxy.documentContextBeforeInput
+        // A French quote just written goes in one press, with its no-break space.
+        let count = isFrenchQuote(lastInsertedCharacter, endOf: contextBefore) ? 2 : 1
         let mirrorBefore = mirrorLength()
-        controller?.textDocumentProxy.deleteBackward()
-        observeMirror(before: mirrorBefore, deleted: 1)
+        for _ in 0..<count { controller?.textDocumentProxy.deleteBackward() }
+        observeMirror(before: mirrorBefore, deleted: count)
         secondToLastInsertedCharacter = nil
         lastInsertedCharacter = nil
 
@@ -1330,5 +1331,48 @@ extension OuisprKeyboardBridge {
         ) else { return false }
         memory.correctionApplied(prefix: prefix, corrected: fix.replacement)
         return true
+    }
+}
+
+extension OuisprKeyboardBridge {
+    /// The French quotation marks for a « " » typed now, or nil to keep « " ».
+    ///
+    /// Same gates as autocorrect: French, the user's switch, a field where Apple
+    /// corrects (never a URL, e-mail, search or password field), and a host that
+    /// has not turned smart quotes off. Replacing the space typed before a closing
+    /// quote deletes a character, so it also needs a trustworthy mirror (#530).
+    /// Inserts a key's text, or the French quote that replaces « " », and returns
+    /// what went into the document.
+    fileprivate func insertKeyText(_ character: String) -> String {
+        let quote = character == "\"" ? frenchQuoteEdit() : nil
+        let inserted = quote?.text ?? character
+        if let quote, quote.deleteBefore > 0 {
+            let mirrorBeforeDelete = mirrorLength()
+            for _ in 0..<quote.deleteBefore { controller?.textDocumentProxy.deleteBackward() }
+            observeMirror(before: mirrorBeforeDelete, deleted: quote.deleteBefore)
+        }
+        let mirrorBefore = mirrorLength()
+        controller?.textDocumentProxy.insertText(inserted)
+        observeMirror(before: mirrorBefore, inserted: inserted.count)
+        return inserted
+    }
+
+    fileprivate func frenchQuoteEdit() -> FrenchQuotes.Edit? {
+        guard let state = suggestionState, let proxy = controller?.textDocumentProxy,
+              state.autocorrectEnabled, state.hostPolicy.autocorrectAllowed,
+              proxy.smartQuotesType != .no,
+              let edit = FrenchQuotes.edit(
+                  context: proxy.documentContextBeforeInput, languageCode: state.languageCode
+              )
+        else { return nil }
+        if edit.deleteBefore > 0, mirrorSync.isSuspect { return nil }
+        return edit
+    }
+
+    /// Whether `inserted` is a French quote this keyboard wrote and still ends `context`.
+    fileprivate func isFrenchQuote(_ inserted: String?, endOf context: String?) -> Bool {
+        guard let inserted, inserted == FrenchQuotes.opening || inserted == FrenchQuotes.closing,
+              !mirrorSync.isSuspect else { return false }
+        return context?.hasSuffix(inserted) == true
     }
 }
