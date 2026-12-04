@@ -118,6 +118,10 @@ public enum PolishGuardrail {
         /// every other check because it is the one that answers "the model changed
         /// what the speaker said" rather than "the model added something".
         case lostWord
+        /// The output changed who does something, or kept the side of an `et non`
+        /// the speaker rejected (`PolishMeaningFlip`). Named apart from `lostWord`
+        /// because a changed subject loses no word at all.
+        case meaningFlip
 
         public var description: String { rawValue }
     }
