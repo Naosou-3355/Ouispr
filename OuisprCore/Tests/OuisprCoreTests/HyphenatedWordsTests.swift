@@ -69,3 +69,18 @@ final class HyphenatedWordsTests: XCTestCase {
         }
     }
 }
+
+/// Elisions the contraction expander's prefixes do not cover (4 Dec 2026 check).
+final class ElisionTableTests: XCTestCase {
+    func testLongElisions() {
+        let fix = { ContextOverride.correction(for: $0, after: "et", beforePrevious: nil, languageCode: "fr") }
+        XCTAssertEqual(fix("jusqua"), "jusqu'à")
+        XCTAssertEqual(fix("jusqu'a"), "jusqu'à")
+        XCTAssertEqual(fix("lorsquil"), "lorsqu'il")
+        XCTAssertEqual(fix("puisquon"), "puisqu'on")
+        XCTAssertEqual(fix("Quelquun"), "Quelqu'un")
+        XCTAssertEqual(fix("presquile"), "presqu'île")
+        XCTAssertNil(fix("quelqu'un"))
+        XCTAssertNil(fix("jusque"))
+    }
+}

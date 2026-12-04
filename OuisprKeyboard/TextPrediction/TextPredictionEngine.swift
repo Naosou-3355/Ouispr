@@ -408,6 +408,9 @@ class TextPredictionEngine {
             wordToCheck = lowered
             apostrophePrefix = nil
         }
+        if apostrophePrefix == nil, let expanded = contractionOverLearned(word, lowered: wordToCheck) {
+            return (expanded, [])
+        }
         if UserDictionary.shared.isLearned(wordToCheck) {
             #if DEBUG
             AutocorrectDebugLog.autocorrectSkipped(word: word, reason: "user-learned")
@@ -1106,4 +1109,25 @@ class TextPredictionEngine {
         )
     }
 
+}
+
+extension TextPredictionEngine {
+    /// The contraction for a learned word that is only a missed apostrophe, or nil.
+    ///
+    /// A missed apostrophe (« cest », « jai ») is never a word to keep, even when it
+    /// was learned: one refused correction or a typed-word tap was enough to learn
+    /// « cest », and from then on « Cest » stayed uncorrected in every app (Alex,
+    /// 4 Dec 2026, on 1.4 (84)). Only a form the dictionary lacks qualifies, so
+    /// « quelle » or « lest » are never split.
+    fileprivate func contractionOverLearned(_ word: String, lowered: String) -> String? {
+        guard UserDictionary.shared.isLearned(lowered), !aospTrieEngine.wordExists(lowered),
+              let expanded = aospTrieEngine.contractionExpansion(word) else { return nil }
+        let corrected = word.first?.isUppercase == true ? expanded.capitalized : expanded
+        #if DEBUG
+        AutocorrectDebugLog.autocorrectDecision(
+            original: word, corrected: corrected, branch: "contraction-over-learned", prevWord: nil
+        )
+        #endif
+        return corrected
+    }
 }
