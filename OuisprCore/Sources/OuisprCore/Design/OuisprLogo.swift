@@ -3,7 +3,7 @@
 // Static 3-bar logo drawn with the app icon's proportions.
 import SwiftUI
 
-/// Static 3-bar logo component matching the Ouispr app icon.
+/// Static 3-bar logo component matching the Ouispr app icon: flat ink bars.
 ///
 /// WHY separate from BrandWaveform:
 /// BrandWaveform is a multi-bar audio visualizer for recording feedback.
@@ -26,44 +26,22 @@ public struct OuisprLogo: View {
         self.height = height
     }
 
-    /// WHY @Environment colorScheme:
-    /// Side bars use white in dark mode and gray in light mode for visibility.
-    /// That is a deliberate departure from the icon (whose side bars are white on a
-    /// dark tile): white bars would vanish on a light background. A caller drawing on
-    /// a dark surface in light mode forces `.dark` (see OuisprIconTile).
-    @Environment(\.colorScheme) private var colorScheme
-
-    /// Opacity for side bars (center uses gradient)
-    private let opacities: [Double] = [0.45, 1.0, 0.65]
-
     public var body: some View {
         let barWidth = OuisprLogoGeometry.barWidth(forHeight: height)
 
         // WHY Capsule rather than RoundedRectangle(cornerRadius:):
         // a Capsule's corner radius is always half its shorter side, so the bar ends
         // are full semicircles at every size, exactly like the icon's rx = width / 2.
+        //
+        // WHY one flat ink color (`.primary`) for the three bars:
+        // the app icon is flat, black bars on white in light mode and white on black
+        // in dark mode. `.primary` is that ink: black in light mode, white in dark mode,
+        // so the logo always matches the icon on the home screen.
         HStack(spacing: OuisprLogoGeometry.gap(forHeight: height)) {
             ForEach(0..<3, id: \.self) { index in
-                let barHeight = OuisprLogoGeometry.barHeightRatios[index] * height
-                if index == 1 {
-                    // Center bar: brand blue gradient
-                    Capsule()
-                        .fill(
-                            LinearGradient(
-                                colors: [.ouisprGradientStart, .ouisprGradientEnd],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        )
-                        .frame(width: barWidth, height: barHeight)
-                } else {
-                    // Side bars: adaptive color with brand opacity
-                    // Gray in light mode (visible on light backgrounds), white in dark mode
-                    let barColor: Color = colorScheme == .dark ? .white : .gray
-                    Capsule()
-                        .fill(barColor.opacity(opacities[index]))
-                        .frame(width: barWidth, height: barHeight)
-                }
+                Capsule()
+                    .fill(Color.primary)
+                    .frame(width: barWidth, height: OuisprLogoGeometry.barHeightRatios[index] * height)
             }
         }
         .frame(height: height)
