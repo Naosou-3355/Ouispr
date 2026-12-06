@@ -63,8 +63,9 @@ sous les 4,5:1 WCAG. `#2756D6` passe en clair (5,8:1), `#6BA3FF` en sombre (5,9:
 27 nov.) = `#3D7EFF` à 6 % en haut, 2,7 % à 38 %, 0 % à 70 % de la hauteur, posé sur
 `ouisprBackground`. Il ne bouge jamais. La brume animée est abandonnée.
 
-**Dégradé de marque** `#2F6BFF → #7C5CFF` (`OuisprSphereGradient`) : décidé pour la sphère et
-le bouton principal (V2), aujourd'hui **sans usage** (voir § 12).
+**Pas de dégradé de marque.** Le dégradé bleu-violet `#2F6BFF → #7C5CFF` (`OuisprSphereGradient`)
+est **supprimé** (Alex, 6 déc. 2026) : ne pas le porter sur desktop. Le jeton qui reste dans le
+code iOS est mort.
 
 ---
 
@@ -265,10 +266,8 @@ Hors périmètre desktop, mais il fixe des motifs réutilisables :
 
 1. **`main` n'a pas le design** : il est sur `claude/project-thread-1fxchx` (PR 17 jamais
    fusionnée).
-2. **Dégradé de marque `#2F6BFF → #7C5CFF`** : décidé en V2 pour la sphère et le bouton,
-   mais la sphère est supprimée et le bouton est à l'encre. Le jeton n'est plus utilisé
-   nulle part : à confirmer avec Alex s'il garde un rôle (desktop, logo final) ou s'il
-   disparaît.
+2. **Dégradé `#2F6BFF → #7C5CFF`** : supprimé par Alex le 6 déc. 2026, mais le jeton
+   `OuisprSphereGradient` existe encore (inutilisé) dans `OuisprColors.swift`. Ne pas le porter.
 3. **Menu du mode** : décision du 26 nov. = menu natif ; remplacée le 29 nov. par la **tuile
    qui s'étire vers le haut** (code conforme à la dernière décision).
 4. **Appui** : le commentaire dit 140 ms, le code utilise `Motion.quick` = 150 ms.
