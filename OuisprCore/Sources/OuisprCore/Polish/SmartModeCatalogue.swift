@@ -197,7 +197,9 @@ public enum SmartModeCatalogue {
             // outputs closing on a sentence about the speaker's memory, three of them
             // inserted (#581). Rule 7 stays; this refuses the sentence when the
             // transcript never said it (#587, decision 6). See `PolishIncompleteness`.
-            refusesFabricatedIncompleteness: true
+            refusesFabricatedIncompleteness: true,
+            // Who acts, and which side of a contrast holds (`PolishMeaningFlip`).
+            refusesMeaningFlip: true
         ),
         // The mode armed for the longest dictations is the one that meets the context
         // ceiling first — sooner than `List`, because its prompt is longer. The floor
@@ -315,7 +317,9 @@ public enum SmartModeCatalogue {
             // measured 0.15; only which segments get read changes.
             segmentOverlapThresholds: PolishSegmentOverlapThresholds(
                 floor: PolishSegmentOverlapThresholds.default.floor, minimumContentWords: 1
-            )
+            ),
+            // Who acts, and which side of a contrast holds (`PolishMeaningFlip`).
+            refusesMeaningFlip: true
         ),
         // The one mode here whose input is short by construction — what you send to
         // a person — and its context ceiling sits at ≈ 4 032 characters of speech

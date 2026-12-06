@@ -210,6 +210,19 @@ public struct PolishAcceptanceContract: Equatable, Sendable, Codable {
     /// reason the flags above default off. See `PolishLostWords`.
     public let refusesLostWords: Bool
 
+    /// Whether an output that changes who does something, or turns a dictated
+    /// contrast around, is refused (`PolishMeaningFlip`).
+    ///
+    /// ### Why a mode has to answer this
+    ///
+    /// The check compares the persons that say each verb, and which side of an
+    /// `et non` survives, so it is only sound where the output keeps the speaker's
+    /// statements as statements: the free polish, Repair, `Rédigé` (structured) and
+    /// `Message`. List, Notes and Summary condense on purpose and may recount a
+    /// dictation in another person; translation keeps no word to compare. Off by
+    /// default, for the reason the flags above default off.
+    public let refusesMeaningFlip: Bool
+
     public init(minimumLengthRatio: Double,
                 maximumLengthRatio: Double,
                 outputLanguage: PolishOutputLanguage,
@@ -217,7 +230,8 @@ public struct PolishAcceptanceContract: Equatable, Sendable, Codable {
                 requiresAlignedPrefix: Bool,
                 segmentOverlapThresholds: PolishSegmentOverlapThresholds = .default,
                 refusesFabricatedIncompleteness: Bool = false,
-                refusesLostWords: Bool = false) {
+                refusesLostWords: Bool = false,
+                refusesMeaningFlip: Bool = false) {
         self.minimumLengthRatio = minimumLengthRatio
         self.maximumLengthRatio = maximumLengthRatio
         self.outputLanguage = outputLanguage
@@ -226,6 +240,7 @@ public struct PolishAcceptanceContract: Equatable, Sendable, Codable {
         self.segmentOverlapThresholds = segmentOverlapThresholds
         self.refusesFabricatedIncompleteness = refusesFabricatedIncompleteness
         self.refusesLostWords = refusesLostWords
+        self.refusesMeaningFlip = refusesMeaningFlip
     }
 
     // MARK: - Decoding
@@ -274,6 +289,10 @@ public struct PolishAcceptanceContract: Equatable, Sendable, Codable {
         self.refusesLostWords = try container.decodeIfPresent(
             Bool.self, forKey: .refusesLostWords
         ) ?? false
+        // Off when absent, for the same reason.
+        self.refusesMeaningFlip = try container.decodeIfPresent(
+            Bool.self, forKey: .refusesMeaningFlip
+        ) ?? false
     }
 
     /// The band as a range, for `PolishGuardrail.accepts(raw:polished:band:)`.
@@ -299,7 +318,7 @@ public struct PolishAcceptanceContract: Equatable, Sendable, Codable {
     public static let natural = PolishAcceptanceContract(
         minimumLengthRatio: 0.5, maximumLengthRatio: 2.0,
         outputLanguage: .polishTarget, requiresGroundedNames: true, requiresAlignedPrefix: true,
-        refusesLostWords: true
+        refusesLostWords: true, refusesMeaningFlip: true
     )
 
     /// Repair. Wider on both sides because reconstructing intent legitimately
@@ -322,7 +341,8 @@ public struct PolishAcceptanceContract: Equatable, Sendable, Codable {
     /// capture is a repair event, so #349 does not close on this mode.**
     public static let repair = PolishAcceptanceContract(
         minimumLengthRatio: 0.3, maximumLengthRatio: 3.0,
-        outputLanguage: .polishTarget, requiresGroundedNames: false, requiresAlignedPrefix: false
+        outputLanguage: .polishTarget, requiresGroundedNames: false, requiresAlignedPrefix: false,
+        refusesMeaningFlip: true
     )
 
     /// Auto-detect polish (#239): the Natural band, and the never-translate check
@@ -332,6 +352,6 @@ public struct PolishAcceptanceContract: Equatable, Sendable, Codable {
     public static let auto = PolishAcceptanceContract(
         minimumLengthRatio: 0.5, maximumLengthRatio: 2.0,
         outputLanguage: .sameAsInput, requiresGroundedNames: true, requiresAlignedPrefix: true,
-        refusesLostWords: true
+        refusesLostWords: true, refusesMeaningFlip: true
     )
 }

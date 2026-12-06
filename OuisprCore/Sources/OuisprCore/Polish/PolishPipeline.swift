@@ -193,6 +193,8 @@ public enum PolishPipeline {
                 refused = .incompleteness
             } else if !segmentOverlapGuardrailPasses(polished: polished, preprocessed: preprocessed, job: job) {
                 refused = .segmentOverlap
+            } else if !meaningFlipGuardrailPasses(polished: polished, preprocessed: preprocessed, job: job) {
+                refused = .meaningFlip
             } else if !lostWordGuardrailPasses(polished: polished, preprocessed: preprocessed, job: job) {
                 refused = .lostWord
             } else {
@@ -307,6 +309,20 @@ public enum PolishPipeline {
         case .fixed(let language): return language.rawValue
         case .sameAsInput: return detectLanguageCode(in: preprocessed)
         }
+    }
+
+    /// Meaning-flip guardrail: the output keeps who does what, and which side of a
+    /// dictated contrast holds. Before `lostWord` because it is the more specific
+    /// answer: a contrast turned around also loses the affirmed side's words.
+    /// See `PolishMeaningFlip`.
+    private static func meaningFlipGuardrailPasses(polished: String,
+                                                   preprocessed: String,
+                                                   job: PolishJob) -> Bool {
+        guard job.task.contract.refusesMeaningFlip else { return true }
+        return PolishMeaningFlip.accepts(
+            polished: polished, raw: preprocessed,
+            languageCode: expectedOutputLanguageCode(preprocessed: preprocessed, job: job)
+        )
     }
 
     /// Lost-word guardrail (#575): no word the speaker dictated disappears from the
