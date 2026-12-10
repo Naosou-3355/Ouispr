@@ -235,6 +235,10 @@ class UnifiedAudioEngine: ObservableObject {
     /// The snapshot now reads the real value.
     private(set) var sessionConfigured = false
 
+    /// Whether other apps' audio should be lowered: true only while the user speaks.
+    /// Read by `configureAudioSession`, so a session activated mid-start gets it too.
+    private var ducksOtherAudio = false
+
     /// Whether the audio server is down: `mediaServicesWereLost` has been posted and neither
     /// its `mediaServicesWereReset` nor a successful `setActive(true)` has followed (#775).
     /// While it is, no activation can succeed, so a dictation start waits for the reset
@@ -659,8 +663,12 @@ class UnifiedAudioEngine: ObservableObject {
     /// built-in mic is used for recording, AirPods controls stay with media apps.
     /// Confirmed via WhisperFlow reverse-engineering (same NoBluetooth approach).
     ///
-    /// WHY .duckOthers:
-    /// Automatically lowers other apps' volume (~60%) while Ouispr's engine is active.
+    /// WHY .mixWithOthers, and .duckOthers only while recording:
+    /// The warm engine keeps this session active for the whole standby window, and
+    /// `.duckOthers` lowers other apps' audio for as long as the session is active, so
+    /// the user's music stayed lowered for minutes after a dictation. Other audio is now
+    /// lowered only while the user speaks (`startRecording`) and back to its own volume
+    /// as soon as listening ends (`collectSamples`). See `setOtherAudioDucking`.
     /// The AirPods hijack was caused by HFP (.allowBluetooth), not ducking.
     ///
     /// WHY .defaultToSpeaker:
@@ -684,10 +692,16 @@ class UnifiedAudioEngine: ObservableObject {
     /// caller, and the thrown error names the call and its OSStatus for the caller's own line.
     func configureAudioSession() throws {
         let session = AVAudioSession.sharedInstance()
+        // The ducking bit alone never triggers a `setCategory` here: a failure on it would
+        // fail the dictation, and `setOtherAudioDucking` already handles it as best effort.
         if !sessionConfigured || session.category != .playAndRecord {
             try activationStep(.setCategory) {
-                try session.setCategory(.playAndRecord, options: [.allowBluetoothA2DP, .defaultToSpeaker, .duckOthers])
+                try session.setCategory(.playAndRecord, options: Self.sessionOptions(ducking: ducksOtherAudio))
             }
+        } else {
+            // A session iOS deactivated (interruption) keeps the options it had, ducking
+            // included: bring them in line before the activation below, best effort.
+            setOtherAudioDucking(ducksOtherAudio, context: "configureAudioSession")
         }
         try activationStep(.setActive) { try session.setActive(true) }
         sessionConfigured = true
@@ -698,6 +712,51 @@ class UnifiedAudioEngine: ObservableObject {
 
         PersistentLog.log(.audioSessionConfigured(category: "playAndRecord"))
         applyHapticsAllowance(context: "configureAudioSession")
+    }
+
+    // MARK: - Other Audio Ducking
+
+    /// The category options for the session, with or without lowering other apps' audio.
+    ///
+    /// `.mixWithOthers` in both: without it, activating `.playAndRecord` would stop the
+    /// user's music instead of playing under it.
+    private static func sessionOptions(ducking: Bool) -> AVAudioSession.CategoryOptions {
+        var options: AVAudioSession.CategoryOptions = [.allowBluetoothA2DP, .defaultToSpeaker, .mixWithOthers]
+        if ducking {
+            options.insert(.duckOthers)
+        }
+        return options
+    }
+
+    /// Lower other apps' audio while the user speaks, or give it back its own volume.
+    ///
+    /// The wanted state is stored first, so a session that is not active yet picks it up
+    /// in `configureAudioSession`. On an active session the category is changed in place,
+    /// without deactivating: a deactivation would stop the warm engine, and a stopped input
+    /// cannot be started again from the background (#106). Ducking starts on activation,
+    /// so turning it on also re-asserts `setActive(true)`.
+    ///
+    /// Best effort, never thrown: a failure only leaves the music at the wrong volume, and
+    /// must not cost the user their dictation. The log line says it happened.
+    private func setOtherAudioDucking(_ ducking: Bool, context: String) {
+        ducksOtherAudio = ducking
+        guard sessionConfigured else { return }
+        let session = AVAudioSession.sharedInstance()
+        guard session.category == .playAndRecord,
+              session.categoryOptions.contains(.duckOthers) != ducking else { return }
+        do {
+            try session.setCategory(.playAndRecord, options: Self.sessionOptions(ducking: ducking))
+            if ducking {
+                try session.setActive(true)
+            }
+            PersistentLog.log(.otherAudioDucking(context: context, ducking: ducking))
+        } catch {
+            PersistentLog.log(.otherAudioDuckingFailed(
+                context: context,
+                ducking: ducking,
+                error: error.localizedDescription
+            ))
+        }
     }
 
     /// Run one `AVAudioSession` call; on a throw, log `audioSessionActivationFailed` with the
@@ -936,6 +995,10 @@ class UnifiedAudioEngine: ObservableObject {
         // leaves the engine idle and muted with its release still armed.
         try setInputMuted(false, context: "startRecording")
 
+        // Music is lowered while the user speaks, so the model hears the voice first. On a
+        // cold engine this only records the wish; `configureAudioSession` applies it.
+        setOtherAudioDucking(true, context: "startRecording")
+
         // Cancel any pending idle release — recording activity resets the timer.
         cancelIdleRelease()
 
@@ -984,6 +1047,9 @@ class UnifiedAudioEngine: ObservableObject {
         // Stop, cancel and the idle invariant's forced teardown all come through here.
         muteInputIfIdle(context: "collectSamples")
 
+        // Listening is over: the music gets its own volume back while the engine stays warm.
+        setOtherAudioDucking(false, context: "collectSamples")
+
         // Arm the idle-release timer (issue #106 Phase B). If the user starts a
         // new recording or warms up before the timer fires, it gets cancelled.
         scheduleIdleRelease(context: "collectSamples")
@@ -1002,6 +1068,7 @@ class UnifiedAudioEngine: ObservableObject {
 
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
+        setOtherAudioDucking(false, context: "stopEngine")
 
         let samples = audioSamples
         audioSamples = []
@@ -1031,6 +1098,7 @@ class UnifiedAudioEngine: ObservableObject {
         PersistentLog.log(.audioEngineStopped)
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         sessionConfigured = false
+        ducksOtherAudio = false
         logHapticsAllowance(context: "deactivateSession")
 
         bufferEnergy = []
@@ -1146,6 +1214,7 @@ class UnifiedAudioEngine: ObservableObject {
             options: .notifyOthersOnDeactivation
         )
         sessionConfigured = false
+        ducksOtherAudio = false
         converter = nil
         lastUnconvertibleInputFormat = nil
         lastIdleStartTime = nil
@@ -1940,6 +2009,8 @@ extension UnifiedAudioEngine: InterruptionResumeTarget {
         isInterrupted = true
         isRecording = false
         isRecordingFlag = false
+        // Nobody records any more: the resume at rest must not duck the music again.
+        ducksOtherAudio = false
         cancelIdleRelease()
 
         // Stop the engine so the next start() reinstalls the tap with a fresh
@@ -1981,6 +2052,7 @@ extension UnifiedAudioEngine: InterruptionResumeTarget {
         try? setInputMuted(false, context: "interruptionResume-abandon")
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         sessionConfigured = false
+        ducksOtherAudio = false
     }
 
     /// Re-arms from the window's original start; the window itself is the inactivity
