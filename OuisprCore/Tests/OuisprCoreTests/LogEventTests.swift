@@ -272,6 +272,22 @@ final class LogEventTests: XCTestCase {
         XCTAssertEqual(event.message, "context=startRecording muted=false error=boom")
     }
 
+    func testOtherAudioDuckingIsInfoAudioAndCarriesTheValue() {
+        let event = LogEvent.otherAudioDucking(context: "collectSamples", ducking: false)
+        XCTAssertEqual(event.level, .info)
+        XCTAssertEqual(event.subsystem, .audio)
+        XCTAssertEqual(event.name, "otherAudioDucking")
+        XCTAssertEqual(event.message, "context=collectSamples ducking=false")
+    }
+
+    func testOtherAudioDuckingFailedIsWarningAudio() {
+        let event = LogEvent.otherAudioDuckingFailed(context: "startRecording", ducking: true, error: "boom")
+        XCTAssertEqual(event.level, .warning)
+        XCTAssertEqual(event.subsystem, .audio)
+        XCTAssertEqual(event.name, "otherAudioDuckingFailed")
+        XCTAssertEqual(event.message, "context=startRecording ducking=true error=boom")
+    }
+
     /// The snapshot is the periodic line a reader scans; #293 added the
     /// allowance to it so a regression is visible without correlating two events.
     func testEngineStateSnapshotReportsHapticsAllowance() {

@@ -235,6 +235,11 @@ class UnifiedAudioEngine: ObservableObject {
     /// The snapshot now reads the real value.
     private(set) var sessionConfigured = false
 
+    /// Whether other apps' audio should be lowered: true only while the user speaks.
+    /// Read by `configureAudioSession`, so a session activated mid-start gets it too.
+    /// Internal rather than private: `setOtherAudioDucking` lives in +SessionOptions.
+    var ducksOtherAudio = false
+
     /// Whether the audio server is down: `mediaServicesWereLost` has been posted and neither
     /// its `mediaServicesWereReset` nor a successful `setActive(true)` has followed (#775).
     /// While it is, no activation can succeed, so a dictation start waits for the reset
@@ -659,8 +664,12 @@ class UnifiedAudioEngine: ObservableObject {
     /// built-in mic is used for recording, AirPods controls stay with media apps.
     /// Confirmed via WhisperFlow reverse-engineering (same NoBluetooth approach).
     ///
-    /// WHY .duckOthers:
-    /// Automatically lowers other apps' volume (~60%) while Ouispr's engine is active.
+    /// WHY .mixWithOthers, and .duckOthers only while recording:
+    /// The warm engine keeps this session active for the whole standby window, and
+    /// `.duckOthers` lowers other apps' audio for as long as the session is active, so
+    /// the user's music stayed lowered for minutes after a dictation. Other audio is now
+    /// lowered only while the user speaks (`startRecording`) and back to its own volume
+    /// as soon as listening ends (`collectSamples`). See `setOtherAudioDucking`.
     /// The AirPods hijack was caused by HFP (.allowBluetooth), not ducking.
     ///
     /// WHY .defaultToSpeaker:
@@ -684,10 +693,16 @@ class UnifiedAudioEngine: ObservableObject {
     /// caller, and the thrown error names the call and its OSStatus for the caller's own line.
     func configureAudioSession() throws {
         let session = AVAudioSession.sharedInstance()
+        // The ducking bit alone never triggers a `setCategory` here: a failure on it would
+        // fail the dictation, and `setOtherAudioDucking` already handles it as best effort.
         if !sessionConfigured || session.category != .playAndRecord {
             try activationStep(.setCategory) {
-                try session.setCategory(.playAndRecord, options: [.allowBluetoothA2DP, .defaultToSpeaker, .duckOthers])
+                try session.setCategory(.playAndRecord, options: Self.sessionOptions(ducking: ducksOtherAudio))
             }
+        } else {
+            // A session iOS deactivated (interruption) keeps the options it had, ducking
+            // included: bring them in line before the activation below, best effort.
+            setOtherAudioDucking(ducksOtherAudio, context: "configureAudioSession")
         }
         try activationStep(.setActive) { try session.setActive(true) }
         sessionConfigured = true
@@ -800,46 +815,6 @@ class UnifiedAudioEngine: ObservableObject {
         try? setInputMuted(true, context: context)
     }
 
-    /// Check and request microphone permission if needed.
-    /// Returns true if permission is granted, false otherwise.
-    func ensureMicrophonePermission() async throws -> Bool {
-        let session = AVAudioSession.sharedInstance()
-        switch session.recordPermission {
-        case .granted:
-            return true
-        case .undetermined:
-            let granted = await withCheckedContinuation { continuation in
-                session.requestRecordPermission { allowed in
-                    continuation.resume(returning: allowed)
-                }
-            }
-            return granted
-        case .denied:
-            throw AudioEngineError.permissionDenied
-        @unknown default:
-            return false
-        }
-    }
-
-    /// The record permission, read without asking for it.
-    ///
-    /// `AVAudioApplication` rather than the session's `recordPermission`, which iOS 17
-    /// deprecated; the onboarding already reads it this way.
-    static func currentRecordPermission() -> MicrophonePermissionState {
-        switch AVAudioApplication.shared.recordPermission {
-        case .granted:
-            return .granted
-        case .denied:
-            return .denied
-        case .undetermined:
-            return .undetermined
-        @unknown default:
-            // An unknown future state is not a grant, and treating it as undetermined
-            // keeps the warm-up from opening an input iOS may answer with a prompt.
-            return .undetermined
-        }
-    }
-
     // MARK: - Engine Lifecycle
 
     /// Start the engine in idle mode (running but not recording).
@@ -936,6 +911,10 @@ class UnifiedAudioEngine: ObservableObject {
         // leaves the engine idle and muted with its release still armed.
         try setInputMuted(false, context: "startRecording")
 
+        // Music is lowered while the user speaks, so the model hears the voice first. On a
+        // cold engine this only records the wish; `configureAudioSession` applies it.
+        setOtherAudioDucking(true, context: "startRecording")
+
         // Cancel any pending idle release — recording activity resets the timer.
         cancelIdleRelease()
 
@@ -984,6 +963,9 @@ class UnifiedAudioEngine: ObservableObject {
         // Stop, cancel and the idle invariant's forced teardown all come through here.
         muteInputIfIdle(context: "collectSamples")
 
+        // Listening is over: the music gets its own volume back while the engine stays warm.
+        setOtherAudioDucking(false, context: "collectSamples")
+
         // Arm the idle-release timer (issue #106 Phase B). If the user starts a
         // new recording or warms up before the timer fires, it gets cancelled.
         scheduleIdleRelease(context: "collectSamples")
@@ -1002,6 +984,7 @@ class UnifiedAudioEngine: ObservableObject {
 
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
+        setOtherAudioDucking(false, context: "stopEngine")
 
         let samples = audioSamples
         audioSamples = []
@@ -1031,6 +1014,7 @@ class UnifiedAudioEngine: ObservableObject {
         PersistentLog.log(.audioEngineStopped)
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         sessionConfigured = false
+        ducksOtherAudio = false
         logHapticsAllowance(context: "deactivateSession")
 
         bufferEnergy = []
@@ -1146,6 +1130,7 @@ class UnifiedAudioEngine: ObservableObject {
             options: .notifyOthersOnDeactivation
         )
         sessionConfigured = false
+        ducksOtherAudio = false
         converter = nil
         lastUnconvertibleInputFormat = nil
         lastIdleStartTime = nil
@@ -1940,6 +1925,8 @@ extension UnifiedAudioEngine: InterruptionResumeTarget {
         isInterrupted = true
         isRecording = false
         isRecordingFlag = false
+        // Nobody records any more: the resume at rest must not duck the music again.
+        ducksOtherAudio = false
         cancelIdleRelease()
 
         // Stop the engine so the next start() reinstalls the tap with a fresh
@@ -1981,6 +1968,7 @@ extension UnifiedAudioEngine: InterruptionResumeTarget {
         try? setInputMuted(false, context: "interruptionResume-abandon")
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         sessionConfigured = false
+        ducksOtherAudio = false
     }
 
     /// Re-arms from the window's original start; the window itself is the inactivity
