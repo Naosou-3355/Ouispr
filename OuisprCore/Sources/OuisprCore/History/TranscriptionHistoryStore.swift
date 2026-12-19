@@ -21,6 +21,10 @@ import SwiftUI
 /// really does have two writers. A second writer arriving later has to revisit this
 /// paragraph, not just add a call.
 ///
+/// The Beta's in-keyboard dictation is NOT a second writer: the extension drops a file
+/// in `HistoryOutbox` and the app applies it (`drainOutbox`). The extension never
+/// instantiates this store.
+///
 /// ### Load once, write whole
 ///
 /// `records` is the truth for the lifetime of the process; the file is read once,
@@ -145,6 +149,62 @@ public final class TranscriptionHistoryStore: ObservableObject {
         records = merged.records
         persist()
         return merged.added
+    }
+
+    /// Apply what the keyboard left in the outbox, then remove those files.
+    ///
+    /// The app is the only process that writes the history; the keyboard only drops
+    /// files (`HistoryOutbox`). Appends go through `HistoryMerge`, so a record already
+    /// saved (a replay after a kill) is skipped and a late one lands in date order;
+    /// they pass the same gate as `append`. Updates run after the appends, so an
+    /// update never meets its record missing because of file order.
+    ///
+    /// The files are removed only after the history file holds their effect
+    /// (`flushPendingWrites`). Returns how many dictations were added, or nil when the
+    /// history on disk cannot be read yet: nothing is applied or removed then.
+    @discardableResult
+    public func drainOutbox(_ outbox: HistoryOutbox = HistoryOutbox()) -> Int? {
+        let (pending, skipped) = outbox.scan()
+        guard !pending.isEmpty else { return 0 }
+        reloadIfUnread()
+        guard isLoaded else { return nil }
+
+        var incoming: [TranscriptionRecord] = []
+        for item in pending {
+            switch item.event {
+            case .append(let record): incoming.append(record)
+            case .updateText: break
+            }
+        }
+        var added = 0
+        if isEntitled(), !incoming.isEmpty {
+            let merged = HistoryMerge.merge(existing: records, incoming: incoming)
+            if merged.added > 0 {
+                records = merged.records
+                added = merged.added
+            }
+        }
+        var waiting = Set<URL>()
+        for item in pending {
+            guard case .updateText(let id, let text) = item.event else { continue }
+            if !applyUpdate(id: id, text: text), skipped > 0, record(id: id) == nil {
+                waiting.insert(item.url) // its append may be a file still locked: keep it
+            }
+        }
+        persist()
+        Self.flushPendingWrites()
+        outbox.remove(pending.filter { !waiting.contains($0.url) })
+        return added
+    }
+
+    /// Whether the text was changed.
+    @discardableResult
+    private func applyUpdate(id: UUID, text: String) -> Bool {
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              let index = records.firstIndex(where: { $0.id == id }),
+              records[index].text != text else { return false }
+        records[index] = records[index].withText(text)
+        return true
     }
 
     // MARK: - Reading

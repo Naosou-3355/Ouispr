@@ -382,6 +382,8 @@ struct OuisprApp: App {
         // The history file may have been unreadable at a boot launch: read it now, before
         // anything appends, so the full history is never written over (lot 1.0).
         TranscriptionHistoryStore.shared.reloadIfUnread()
+        // Dictations the keyboard left in the outbox: the app is the only writer.
+        TranscriptionHistoryStore.shared.drainOutbox()
         Self.runPendingImport(trigger: trigger)
     }
 

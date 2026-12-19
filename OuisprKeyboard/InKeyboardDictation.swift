@@ -306,9 +306,15 @@ final class InKeyboardDictation {
             samples: recording.floatSamples, transcript: transcript, policy: policy,
             origin: .keyboard, engineOverride: "AP"
         )
-        handedOffHistoryID = TranscriptionHistoryStore.shared.append(TranscriptionRecord(
-            text: transcript.text, policy: policy, duration: recording.seconds
-        ))?.id
+        // The keyboard never writes the history file (two writers lose dictations, audit
+        // of 4 Dec 2026): it leaves the record in the App Group outbox and the app adds
+        // it at its next activation. Same gates as `append`: switched on, not blank.
+        handedOffHistoryID = nil
+        if HistoryAvailability.isEntitled,
+           !transcript.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let record = TranscriptionRecord(text: transcript.text, policy: policy, duration: recording.seconds)
+            if HistoryOutbox().enqueue(.append(record)) { handedOffHistoryID = record.id }
+        }
 
         defaults.set(transcript.text, forKey: SharedKeys.lastTranscription)
         if let engineRaw = transcript.engineRaw {
@@ -356,7 +362,7 @@ final class InKeyboardDictation {
         guard phase == .handedOff else { return }
         phase = .idle
         if let produced = PolishedTextChannel.read(from: defaults).text {
-            if let id = handedOffHistoryID { TranscriptionHistoryStore.shared.updateText(id: id, to: produced) }
+            if let id = handedOffHistoryID { HistoryOutbox().enqueue(.updateText(id: id, text: produced)) }
             DictationSampleStore.shared.setPolished(produced, for: handedOffSampleID)
         }
         handedOffHistoryID = nil

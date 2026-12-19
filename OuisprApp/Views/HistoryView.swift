@@ -79,6 +79,14 @@ struct HistoryView: View {
     }
 
     var body: some View {
+        bodyContent
+            // The keyboard may have left a dictation in the outbox since the app was
+            // last active; show it as soon as the history is on screen.
+            .onAppear { history.drainOutbox() }
+    }
+
+    @ViewBuilder
+    private var bodyContent: some View {
         if isPushed {
             content
         } else {
