@@ -221,10 +221,10 @@ struct SmartModesScene: View {
                     .position(fingerPoint(finger))
             }
         }
-        .animation(.easeOut(duration: 0.18), value: frame.isFanOpen)
-        .animation(.easeOut(duration: 0.18), value: frame.keyboard.isOverlay)
-        .animation(.easeOut(duration: 0.2), value: frame.fieldText)
-        .animation(.spring(response: 0.3, dampingFraction: 0.7), value: frame.armedIndex)
+        .animation(.easeOut(duration: Motion.quick), value: frame.isFanOpen)
+        .animation(.easeOut(duration: Motion.quick), value: frame.keyboard.isOverlay)
+        .animation(.easeOut(duration: Motion.quick), value: frame.fieldText)
+        .animation(Motion.snappy, value: frame.armedIndex)
     }
 
     private func fieldText(_ text: SmartModesSceneScript.FieldText?) -> String? {
@@ -394,6 +394,7 @@ private struct SceneToolbar: View {
             errorMessage: nil,
             recoveredTranscriptionPending: false,
             offersDictationUndo: offersUndo,
+            vocabularyPill: nil,
             hasSuggestions: false,
             dictationUnavailable: false,
             polishUnavailable: false,
@@ -407,26 +408,18 @@ private struct SceneToolbar: View {
                 hamburger
             }
             centre(slot)
-            // The keyboard's own mic pill, badge included.
-            AnimatedMicButton(
-                status: .idle,
-                isPill: true,
-                badge: armed?.badge,
-                animatesIdleGlow: false,
-                onTap: {}
-            )
+            // The keyboard's own mic: the logo's bars in ink, badge included (lot 1.4).
+            InkBarsMicButton(status: .idle, badge: armed?.badge, onTap: {})
         }
         .padding(.horizontal, Metrics.toolbarSidePadding)
         .padding(.top, Metrics.toolbarTopPadding)
     }
 
-    /// `ToolbarView.hamburgerButton`'s look.
+    /// `ToolbarView.menuGlyph`'s look: three horizontal ink bars, no pill (lot 1.13).
     private var hamburger: some View {
-        Image(systemName: "line.3.horizontal")
-            .font(.system(size: 17, weight: .medium))
-            .foregroundColor(.ouisprPillIconSecondary)
-            .frame(width: Metrics.pillWidth, height: Metrics.pillHeight)
-            .ouisprGlass(in: Capsule())
+        InkMenuBars()
+            .fill(Color.ouisprInk)
+            .frame(width: 26, height: 26)
             .frame(width: max(Metrics.pillWidth, 44), height: 44)
     }
 
@@ -457,7 +450,7 @@ private struct SceneToolbar: View {
                 .font(.system(size: 15, weight: .semibold))
                 .lineLimit(1)
         }
-        .foregroundColor(.ouisprAccent)
+        .foregroundColor(.ouisprAccentText)
         .padding(.horizontal, 14)
         .frame(height: Metrics.pillHeight)
         .background(Capsule().fill(Color.ouisprAccent.opacity(0.12)))
@@ -472,7 +465,7 @@ private struct SceneToolbar: View {
                 .font(.system(size: 13, weight: .semibold))
                 .lineLimit(1)
         }
-        .foregroundColor(.ouisprAccent)
+        .foregroundColor(.ouisprAccentText)
         .padding(.leading, 6)
         .frame(maxWidth: .infinity)
     }
@@ -639,7 +632,7 @@ private struct SceneRecordingOverlay: View {
                             .font(.system(size: 14, weight: .semibold))
                             .lineLimit(1)
                     }
-                    .foregroundColor(.ouisprAccent)
+                    .foregroundColor(.ouisprAccentText)
                     .padding(.horizontal, 12)
                     .frame(height: 28)
                     .background(Capsule().fill(Color.ouisprAccent.opacity(0.14)))
@@ -663,9 +656,9 @@ private struct SceneRecordingOverlay: View {
     private var topBar: some View {
         if case .recording = phase {
             HStack {
-                pill("xmark", color: .ouisprPillIconSecondary)
+                glyph(.cross)
                 Spacer()
-                pill("checkmark", color: .ouisprSuccess)
+                glyph(.check)
             }
             .padding(.leading, 12)
             .padding(.trailing, 17)
@@ -708,13 +701,13 @@ private struct SceneRecordingOverlay: View {
             .padding(.bottom, 8)
     }
 
-    /// `RecordingOverlay.PillButton`'s look.
-    private func pill(_ icon: String, color: Color) -> some View {
-        Image(systemName: icon)
-            .font(.system(size: 18, weight: .semibold))
-            .foregroundColor(color)
+    /// `RecordingOverlay.glyph`'s look: one bare ink glyph in the mic's 26 pt box,
+    /// centred in its 56 pt slot (lot 1.4).
+    private func glyph(_ glyph: InkMicGlyph) -> some View {
+        InkStrokesShape(glyph.strokes)
+            .fill(Color.ouisprInk)
+            .frame(width: 26, height: 26)
             .frame(width: 56, height: 36)
-            .ouisprGlass(in: Capsule())
     }
 }
 
@@ -816,6 +809,6 @@ struct SceneFinger: View {
             .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
             .frame(width: 46, height: 46)
             .scaleEffect(isPressed ? 0.86 : 1)
-            .animation(.easeOut(duration: 0.15), value: isPressed)
+            .animation(.easeOut(duration: Motion.quick), value: isPressed)
     }
 }

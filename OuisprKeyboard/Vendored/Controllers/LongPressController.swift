@@ -146,10 +146,26 @@ class LongPressOverlayController: NSObject,
     weak var delegate: LongPressOverlayDelegate?
     private let labelFont: UIFont
 
-    init(key: KeyDefinition, page: KeyboardPage, theme: Theme, longpressValues: [KeyDefinition]) {
+    /// Accent popups (1.4): the letter itself sits at `baseIndex`, the end of the
+    /// popup nearest the finger, and is selected first. A hold released in place types
+    /// it; then the selection moves one accent per sideways step from where the finger
+    /// went down, as on Apple's keyboard, and a move up or away from the accents keeps
+    /// the letter. Before (1.4 audit), past 12 pt the selection jumped to whatever lay
+    /// under the finger: « o » slid 15 pt typed « ø », « e » slid up typed « è ».
+    /// nil keeps the vendored behaviour (keyboard-mode popups).
+    private let baseIndex: Int?
+
+    /// Whether the popup grows leftward from its key (a key in the right half), its
+    /// values then listed from the far end to the letter.
+    let growsLeftward: Bool
+
+    init(key: KeyDefinition, page: KeyboardPage, theme: Theme, longpressValues: [KeyDefinition],
+         baseIndex: Int? = nil, growsLeftward: Bool = false) {
         self.key = key
         self.theme = theme
         self.longpressValues = longpressValues
+        self.baseIndex = baseIndex
+        self.growsLeftward = growsLeftward
         switch page {
         case .normal:
             labelFont = theme.popupLongpressLowerKeyFont
@@ -252,6 +268,16 @@ class LongPressOverlayController: NSObject,
     }
 
     private func pointUpdated(_ point: CGPoint) {
+        if let baseIndex, longpressValues.indices.contains(baseIndex),
+           longpressValues.count <= theme.popupLongpressKeysPerRow, let baseline = baselinePoint {
+            // One step per cell, the first taken at 40 % of a cell (Apple: 15 pt).
+            let step = max(1, delegate?.longpressKeySize().width ?? 30)
+            let dx = point.x - baseline.x
+            let steps = Int((abs(dx) + 0.6 * step) / step) * (dx < 0 ? -1 : 1)
+            let index = min(max(baseIndex + steps, 0), longpressValues.count - 1)
+            selectedKey = longpressValues[index]
+            return
+        }
         let cellSize = delegate?.longpressKeySize() ?? CGSize(width: 20, height: 30.0)
         let bigFrame = delegate!.longpressFrameOfReference()
         var superView: UIView? = collectionView

@@ -135,8 +135,8 @@ struct GlobeKeyTutorialPage: View {
                 }
                 .padding(.bottom, OnboardingMetrics.buttonBottomPadding)
         }
-        .animation(.easeInOut(duration: 0.3), value: stage)
-        .animation(.easeInOut(duration: 0.3), value: showsContinue)
+        .animation(.easeInOut(duration: Motion.standard), value: stage)
+        .animation(.easeInOut(duration: Motion.standard), value: showsContinue)
         .task {
             // The auto-focus fallback (#845): no focus a second after the request, ask for
             // a tap.
@@ -183,7 +183,7 @@ struct GlobeKeyTutorialPage: View {
             // "something is loading" on device. The field now turns green with a check
             // the moment the text lands, and the page leaves about 0.6 s later
             // (0.4 s here, then the 0.2 s keyboard dismissal in `advanceToSuccess`).
-            withAnimation(.spring(response: 0.35, dampingFraction: 0.7)) {
+            withAnimation(Motion.snappy) {
                 showSuccessCue = true
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
@@ -243,7 +243,7 @@ struct GlobeKeyTutorialPage: View {
                 .allowsHitTesting(false)
         }
         .overlay { successCue }
-        .animation(.easeInOut(duration: 0.2), value: isFieldFocused)
+        .animation(.easeInOut(duration: Motion.quick), value: isFieldFocused)
     }
 
     /// The "it worked" cue on the text field, shown between the text landing and the page
@@ -279,7 +279,7 @@ struct GlobeKeyTutorialPage: View {
             Text("Continue")
                 .font(.footnote.weight(.semibold))
                 .lineLimit(1)
-                .foregroundStyle(Color.ouisprAccent)
+                .foregroundStyle(Color.ouisprAccentText)
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("onboarding.firstDictation.continue")
@@ -560,8 +560,8 @@ private struct KeyboardSwitchAnimation: View {
                 .opacity(finger == nil ? 0 : 1)
                 .position(finger == .ouispr ? Self.ouisprCentre : Self.globeCentre)
         }
-        .animation(.easeInOut(duration: 0.3), value: animationFrame)
-        .animation(.easeInOut(duration: 0.3), value: finger)
+        .animation(.easeInOut(duration: Motion.standard), value: animationFrame)
+        .animation(.easeInOut(duration: Motion.standard), value: finger)
         .allowsHitTesting(false)
     }
 
@@ -614,21 +614,19 @@ private struct KeyboardSwitchAnimation: View {
         .padding(.top, 8)
     }
 
-    /// The Ouispr keyboard's toolbar: the ☰ capsule on the left, the blue mic pill on the
-    /// right.
+    /// The Ouispr keyboard's toolbar as it is since lot 1.13: the ☰'s three horizontal ink
+    /// bars on the left, the mic's three vertical ink bars on the right, no pills.
     private var ouisprToolbar: some View {
         HStack {
-            Image(systemName: "line.3.horizontal")
-                .font(.system(size: 16, weight: .medium))
-                .foregroundStyle(.secondary)
+            InkMenuBars()
+                .fill(Color.ouisprInk)
+                .frame(width: 24, height: 24)
                 .frame(width: 56, height: 32)
-                .background(Capsule().fill(Self.keyFill))
             Spacer()
-            Image(systemName: "mic.fill")
-                .font(.system(size: 16))
-                .foregroundStyle(.white)
-                .frame(width: 64, height: 32)
-                .background(Capsule().fill(Color.ouisprAccent))
+            InkMicBars()
+                .fill(Color.ouisprInk)
+                .frame(width: 24, height: 24)
+                .frame(width: 56, height: 32)
         }
         .padding(.horizontal, 12)
         .padding(.top, 6)

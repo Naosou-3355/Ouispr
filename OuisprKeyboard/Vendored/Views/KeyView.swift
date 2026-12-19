@@ -38,9 +38,14 @@ final class KeyView: UIView {
     var active: Bool = false {
         didSet {
             if let contentView = self.contentView {
-                let regularColor = key.type.isSpecialKeyStyle
-                    ? theme.specialKeyColor
-                    : theme.regularKeyColor
+                let regularColor: UIColor
+                if case .returnkey = key.type, HostFieldKeys.current.returnKey != .standard {
+                    regularColor = .systemBlue
+                } else {
+                    regularColor = key.type.isSpecialKeyStyle
+                        ? theme.specialKeyColor
+                        : theme.regularKeyColor
+                }
 
                 let activeColor: UIColor
                 if iOSVersion.isIOS26OrNewer {
@@ -236,7 +241,9 @@ final class KeyView: UIView {
     }
 
     private func sfSymbol(named symbolName: String, traits: UITraitCollection, tintColor: UIColor) {
-        let image = UIImage(systemName: symbolName, withConfiguration: theme.sfSymbolConfiguration)
+        let image = symbolName == "face.smiling"
+            ? UIImage.lineSmiley(configuration: theme.sfSymbolConfiguration)
+            : UIImage(systemName: symbolName, withConfiguration: theme.sfSymbolConfiguration)
 
         let container = UIView()
         container.translatesAutoresizingMaskIntoConstraints = false
@@ -283,11 +290,28 @@ final class KeyView: UIView {
         layer.shadowOpacity = 1.0
         layer.shadowRadius = 0.0
 
-        contentView.fill(superview: self, margins: UIEdgeInsets(
+        let margins = UIEdgeInsets(
             top: theme.keyVerticalMargin,
             left: theme.keyHorizontalMargin,
             bottom: theme.keyVerticalMargin,
-            right: theme.keyHorizontalMargin))
+            right: theme.keyHorizontalMargin)
+        if !device.isPad, key.type == .shift || key.type == .backspace {
+            // Apple's proportions (1.3 audit, 440 pt: shift 50 wide and 14.7 from « w »,
+            // ours 60 and 6): the key draws 1.35 letters wide against its outer edge,
+            // and the rest of its 1.5-unit cell is the gap. The whole cell still takes
+            // the touch, so nothing between shift and « w » is dead.
+            contentView.translatesAutoresizingMaskIntoConstraints = false
+            contentView.topAnchor.constraint(equalTo: topAnchor, constant: margins.top).isActive = true
+            contentView.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -margins.bottom).isActive = true
+            contentView.widthAnchor.constraint(equalTo: widthAnchor, multiplier: 0.9, constant: -8.1).isActive = true
+            if key.type == .shift {
+                contentView.leftAnchor.constraint(equalTo: leftAnchor, constant: margins.left).isActive = true
+            } else {
+                contentView.rightAnchor.constraint(equalTo: rightAnchor, constant: -margins.right).isActive = true
+            }
+        } else {
+            contentView.fill(superview: self, margins: margins)
+        }
 
         contentView.clipsToBounds = false
         contentView.backgroundColor = backgroundColor(for: key, page: page)
@@ -305,7 +329,9 @@ final class KeyView: UIView {
                 input(string: string, alt: alt, page: page)
             }
         case let .spacebar(string):
-            text(string, page: page)
+            // A bare bar on iOS 26 phones, as Apple's (1.3 audit: ours read « espace »).
+            text(iOSVersion.isIOS26OrNewer && !device.isPad ? "" : string, page: page)
+            accessibilityLabel = string
         case let .returnkey(string):
             setupReturnKey(page, traits, string)
         case .symbols:
@@ -339,6 +365,11 @@ final class KeyView: UIView {
     }
 
     private func setupReturnKey(_ page: KeyboardPage, _ traits: UITraitCollection, _ string: String) {
+        // A field that acts (go, search, send, done): Apple's blue key with its glyph.
+        if let symbol = HostFieldKeys.current.returnKey.symbolName {
+            sfSymbol(named: symbol, traits: traits, tintColor: .white)
+            return
+        }
         if iOSVersion.isIOS26OrNewer {
             sfSymbol(named: "return", traits: traits)
         } else {
@@ -376,8 +407,12 @@ final class KeyView: UIView {
 
     private func setupShift(_ page: KeyboardPage, _ traits: UITraitCollection, _ theme: Theme) {
         switch page {
-        case .shifted, .capslock:
+        case .shifted:
             sfSymbol(named: "shift.fill", traits: traits, tintColor: theme.shiftTintColor)
+        case .capslock:
+            // Its own glyph, the arrow with a bar under it, as on Apple's keyboard
+            // (1.3 audit: caps lock looked like a single shift).
+            sfSymbol(named: "capslock.fill", traits: traits, tintColor: theme.shiftTintColor)
         default:
             sfSymbol(named: "shift", traits: traits)
         }
@@ -408,6 +443,9 @@ final class KeyView: UIView {
     }
 
     private func backgroundColor(for key: KeyDefinition, page: KeyboardPage) -> UIColor {
+        if case .returnkey = key.type, HostFieldKeys.current.returnKey != .standard {
+            return .systemBlue
+        }
         if key.type == .shift,
             (page == .shifted || page == .capslock) {
             return theme.shiftActiveColor
@@ -437,5 +475,18 @@ final class KeyView: UIView {
 
     required init?(coder _: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+}
+
+extension UIImage {
+    /// The outline smiley in both themes. Read under a dark trait, `face.smiling` came
+    /// out filled (1.3 audit, emoji key and emoji bar); the light drawing, used as a
+    /// template, takes the key's ink in either theme.
+    static func lineSmiley(configuration: UIImage.SymbolConfiguration? = nil) -> UIImage? {
+        let light = UITraitCollection(userInterfaceStyle: .light)
+        let config = (configuration ?? UIImage.SymbolConfiguration(pointSize: 19))
+            .applying(UIImage.SymbolConfiguration(traitCollection: light))
+        return UIImage(systemName: "face.smiling", withConfiguration: config)?
+            .withRenderingMode(.alwaysTemplate)
     }
 }

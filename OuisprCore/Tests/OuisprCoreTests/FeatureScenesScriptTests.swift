@@ -269,8 +269,9 @@ final class FeatureScenesScriptTests: XCTestCase {
         XCTAssertFalse(after.editorIsOpen)
         XCTAssertTrue(after.manualTermIsListed)
         XCTAssertFalse(after.suggestedTermIsListed)
-        // The pending row: the model says a term saved without a variant has no effect yet.
-        XCTAssertEqual(VocabularyEntry(term: after.term, variants: [])?.hasEffect, false)
+        // The pending row: the model says a term saved without a variant replaces
+        // nothing exactly yet (lot 1.10: it is still recognised by the fuzzy pass).
+        XCTAssertEqual(VocabularyEntry(term: after.term, variants: [])?.hasVariants, false)
     }
 
     func testAnalyzeOpensTheSuggestionsWithTheSuggestion() {

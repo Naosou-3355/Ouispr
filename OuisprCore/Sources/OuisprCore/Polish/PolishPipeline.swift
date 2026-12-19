@@ -287,7 +287,10 @@ public enum PolishPipeline {
         guard job.task.contract.requiresGroundedNames else { return true }
         return PolishGrounding.ungroundedAnchors(
             in: polished, input: preprocessed,
-            languageCode: expectedOutputLanguageCode(preprocessed: preprocessed, job: job)
+            languageCode: expectedOutputLanguageCode(preprocessed: preprocessed, job: job),
+            // Read here, at the one check that needs it, rather than carried on the
+            // job: a small file read per grounded polish, next to a model call.
+            groundedTerms: CustomVocabulary.groundedTerms()
         ).isEmpty
     }
 

@@ -145,8 +145,10 @@ private struct ThemeFactory {
             modifierKeyFontSize: fonts.modifierKeySize,
             altKeyFontSize: fonts.altKeySize,
             altKeyFont: fonts.altKey,
-            popupLowerKeyFont: fonts.lowerKey.withSize(fonts.lowerKey.pointSize + (style.isDark ? 10.0 : 16.0)),
-            popupCapitalKeyFont: fonts.capitalKey.withSize(fonts.capitalKey.pointSize + (style.isDark ? 10.0 : 16.0)),
+            // One size in both themes, Apple's (1.3 audit: « w » 28 pt wide in light, 23.7
+            // in dark, against Apple's 25.7 in both).
+            popupLowerKeyFont: fonts.lowerKey.withSize(fonts.lowerKey.pointSize + 13.0),
+            popupCapitalKeyFont: fonts.capitalKey.withSize(fonts.capitalKey.pointSize + 13.0),
             popupLongpressLowerKeyFont: fonts.lowerKey,
             popupLongpressCapitalKeyFont: fonts.capitalKey,
             bannerFont: fonts.banner,

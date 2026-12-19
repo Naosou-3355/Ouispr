@@ -68,11 +68,6 @@ final class VoiceNoteProcessor: ObservableObject {
         // Anything shared before this launch, and anything a dead process left
         // mid-transcription, is picked up now.
         store.ingestInbox()
-        // A voice note History drops at its cap leaves the keyboard with it (#639,
-        // decision C): set before anything here can append.
-        TranscriptionHistoryStore.shared.onEvicted = { ids in
-            VoiceNoteProcessor.shared.withdrawKeyboardDeliveries(ids, reason: "evictedFromHistory")
-        }
         // And whatever the keyboard did with a transcript while this process was
         // not running (#637).
         reconcileKeyboardDeliveries(reason: "launch")

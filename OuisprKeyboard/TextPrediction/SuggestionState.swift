@@ -90,115 +90,52 @@ class SuggestionState: ObservableObject {
     /// all running to completion. With coalescing, only the latest keystroke runs.
     private var currentSuggestionWork: DispatchWorkItem?
 
+    /// Bumped on the main thread each time a computation starts, and by `clear()` while
+    /// a completion is in flight. A result publishes only if its generation is still the
+    /// current one.
+    ///
+    /// WHY not `isCancelled` alone: `cancel()` "does not affect the execution of a work
+    /// item that has already begun" (Apple, DispatchWorkItem.cancel()), and the old guard
+    /// read the *latest* work item's flag, not its own. A completion computed for
+    /// « bonj » could therefore land after the field was emptied or a newer row shown.
+    private var publishGeneration = 0
+
+    /// Whether the computation in flight is the next-word one. `clear()` leaves that one
+    /// alone: the space bar clears, then asks for predictions, and a whitespace context
+    /// clears again while they are on their way (see `updateAsync`).
+    private var inFlightIsPrediction = false
+
+    /// Starts a new generation on the main thread and returns it.
+    private func beginGeneration(prediction: Bool) -> Int {
+        currentSuggestionWork?.cancel()
+        publishGeneration &+= 1
+        inFlightIsPrediction = prediction
+        return publishGeneration
+    }
+
     /// Whether autocorrect is enabled (reads from App Group shared preferences).
     var autocorrectEnabled: Bool {
         AppGroup.defaults.object(forKey: SharedKeys.autocorrectEnabled) as? Bool ?? true
     }
 
-    /// Updates suggestions based on the current text input state.
-    ///
-    /// Called on every keystroke from the keyboard view.
-    ///
-    /// HOW IT WORKS:
-    /// 1. Extract the last partial word from the text before the cursor
-    /// 2. Check spell correction engine (same engine that fires on space)
-    /// 3. If correction found: show [original | **correction** | alternative] (standard mobile layout)
-    /// 4. If no correction: show UITextChecker completions
-    /// 5. If no partial word (after space/newline), go idle
-    ///
-    /// WHY show correction in bar:
-    /// The bar must preview what space will do. Standard iOS keyboard behavior:
-    /// center slot (bold) = what gets auto-applied on space. If the bar shows
-    /// completions but space applies a different correction, that's confusing.
-    func update(proxy: UITextDocumentProxy) {
-        // Host field traits gate (#200): search/URL/email fields get no suggestions.
-        hostPolicy = HostInputTraits.policy(for: proxy)
-        guard hostPolicy.suggestionsAllowed else {
-            clear()
-            return
+    /// The completions row, with the emoji for the typed word in its last slot when
+    /// there is one (« pizza » → 🍕), as Apple's bar does (1.2). Nil for an empty row.
+    /// A tap on it replaces the word with the emoji, like any completion.
+    static func completionsRow(_ completions: [String], typedWord: String) -> [String]? {
+        let language = AppGroup.defaults.string(forKey: SharedKeys.language) ?? "fr"
+        if language == "fr", let emoji = EmojiSearchFR.predictedEmoji(forWord: typedWord) {
+            return Array(completions.prefix(2)) + [emoji]
         }
-
-        guard let context = proxy.documentContextBeforeInput, !context.isEmpty else {
-            clear()
-            return
-        }
-
-        // If text ends with space or newline, no partial word to complete.
-        // Don't clear predictions — they were set by handleSpace()/updatePredictions().
-        if let lastChar = context.last, lastChar.isWhitespace || lastChar.isNewline {
-            if mode != .predictions {
-                clear()
-            }
-            return
-        }
-
-        // Extract the last word using substring enumeration
-        let partial = extractLastWord(from: context)
-        guard !partial.isEmpty else {
-            clear()
-            return
-        }
-
-        currentWord = partial
-
-        // Guard: skip spell correction for tokens containing digits (#74)
-        let containsDigit = partial.unicodeScalars.contains {
-            CharacterSet.decimalDigits.contains($0)
-        }
-        if containsDigit {
-            // Show completions only (no corrections) for numeric tokens
-            let completions = engine.suggestions(for: partial)
-            suggestions = completions.isEmpty ? [] : completions
-            mode = completions.isEmpty ? .idle : .completions
-            return
-        }
-
-        // Extract previous word for n-gram context boosting
-        let previousWord = extractPreviousWord(from: context, currentWord: partial)
-
-        // Check spell correction first (mirrors what handleSpace will do)
-        if autocorrectEnabled,
-           rejectionMemory.previewsCorrection(context: context),
-           let result = engine.spellCheck(
-               partial,
-               previousWord: previousWord,
-               isAtSentenceStart: ProperNounGuard.isAtSentenceStart(context: context, word: partial)
-           ),
-           isVisibleCorrection(result.correction, of: partial) {
-            // Standard mobile layout: [original | correction (bold) | alternative],
-            // with a learned word claiming the third slot when it extends what
-            // was typed (#346). Slot 1 stays the corrector's — see the comment
-            // on `correctionsRow`.
-            suggestions = LearnedWordCompletions.correctionsRow(
-                typedWord: partial,
-                correction: result.correction,
-                alternative: result.alternatives.first,
-                learnedWords: UserDictionary.shared.learnedWordsByLastUsed
-            )
-            mode = .corrections
-            return
-        }
-
-        // No correction — show word completions
-        let completions = engine.suggestions(for: partial)
-        if completions.isEmpty {
-            suggestions = []
-            mode = .idle
-        } else {
-            suggestions = completions
-            mode = .completions
-        }
+        return completions.isEmpty ? nil : completions
     }
 
     /// Async suggestion update: takes pre-read context string (read on main thread),
     /// then dispatches computation to background. Cancels previous in-flight work.
     ///
-    /// WHY a separate method from update(proxy:):
-    /// update(proxy:) reads UITextDocumentProxy directly and runs synchronously on main.
-    /// updateAsync takes a pre-read context string so the heavy computation
-    /// (extractLastWord + engine lookups) runs on a background queue.
-    /// The synchronous update() is still used by delete/undo paths where fresh proxy
-    /// context is needed immediately.
+    /// Called on every keystroke. The bar previews what the space bar will do: when a
+    /// correction is due it shows [typed | **correction** | alternative], the standard
+    /// mobile layout; otherwise completions. The context is read on the main thread by
+    /// the caller, and the engine lookups run on the suggestion queue.
     func updateAsync(context: String?) {
         // Host field traits gate (#200): reads the cached policy — this method
         // dispatches to a background queue and cannot touch the proxy itself.
@@ -224,7 +161,7 @@ class SuggestionState: ObservableObject {
         }
 
         // Cancel previous in-flight computation
-        currentSuggestionWork?.cancel()
+        let generation = beginGeneration(prediction: false)
 
         // Read on the main thread, like the context: the memory is not thread-safe.
         let previewsCorrection = rejectionMemory.previewsCorrection(context: context)
@@ -234,18 +171,22 @@ class SuggestionState: ObservableObject {
 
             let partial = self.extractLastWord(from: context)
             guard !partial.isEmpty else {
-                DispatchQueue.main.async { self.clear() }
+                DispatchQueue.main.async {
+                    guard generation == self.publishGeneration else { return }
+                    self.clear()
+                }
                 return
             }
 
             // Guard: skip spell correction for tokens containing digits (#74)
+            // Same for URLs, e-mail addresses and paths: no correction to offer.
             let containsDigit = partial.unicodeScalars.contains {
                 CharacterSet.decimalDigits.contains($0)
-            }
+            } || LinkLikeToken.isAtCursor(context: context)
             if containsDigit {
                 let completions = self.engine.suggestions(for: partial)
                 DispatchQueue.main.async { [weak self] in
-                    guard let self = self else { return }
+                    guard let self = self, generation == self.publishGeneration else { return }
                     self.currentWord = partial
                     self.suggestions = completions.isEmpty ? [] : completions
                     self.mode = completions.isEmpty ? .idle : .completions
@@ -255,6 +196,7 @@ class SuggestionState: ObservableObject {
 
             // Extract previous word for n-gram context boosting
             let previousWord = self.extractPreviousWord(from: context, currentWord: partial)
+            let beforePrevious = Self.wordBeforePrevious(in: context)
 
             // Check spell correction first (mirrors what handleSpace will do)
             let spellResult: (correction: String, alternatives: [String])?
@@ -262,7 +204,8 @@ class SuggestionState: ObservableObject {
                 spellResult = self.engine.spellCheck(
                     partial,
                     previousWord: previousWord,
-                    isAtSentenceStart: ProperNounGuard.isAtSentenceStart(context: context, word: partial)
+                    isAtSentenceStart: ProperNounGuard.isAtSentenceStart(context: context, word: partial),
+                    beforePrevious: beforePrevious
                 )
             } else {
                 spellResult = nil
@@ -280,8 +223,8 @@ class SuggestionState: ObservableObject {
             // Publish on main thread (required for @Published)
             DispatchQueue.main.async { [weak self] in
                 guard let self = self else { return }
-                // Check cancellation before publishing stale results
-                guard !(self.currentSuggestionWork?.isCancelled ?? true) else { return }
+                // Publish only the latest computation's result.
+                guard generation == self.publishGeneration else { return }
 
                 self.currentWord = partial
 
@@ -303,8 +246,8 @@ class SuggestionState: ObservableObject {
                         learnedWords: learnedWords
                     )
                     self.mode = .corrections
-                } else if !completions.isEmpty {
-                    self.suggestions = completions
+                } else if let row = Self.completionsRow(completions, typedWord: partial) {
+                    self.suggestions = row
                     self.mode = .completions
                 } else {
                     self.suggestions = []
@@ -330,15 +273,26 @@ class SuggestionState: ObservableObject {
     func performSpellCheck(
         _ word: String,
         previousWord: String?,
-        isAtSentenceStart: Bool = true
+        isAtSentenceStart: Bool = true,
+        beforePrevious: String? = nil,
+        committedByPunctuation: Bool = false
     ) -> (correction: String, alternatives: [String])? {
-        return engine.spellCheck(word, previousWord: previousWord, isAtSentenceStart: isAtSentenceStart)
+        return engine.spellCheck(
+            word, previousWord: previousWord, isAtSentenceStart: isAtSentenceStart,
+            beforePrevious: beforePrevious, committedByPunctuation: committedByPunctuation
+        )
     }
 
     /// Reads the contacts + text replacements lexicon (#873) and hands it to the
     /// engine. `requestSupplementaryLexicon` needs neither Contacts permission nor
     /// Full Access.
+    ///
+    /// Also re-reads the user's vocabulary terms (lot 1.10), the other list of words
+    /// the user owns: never autocorrected, offered as completions, and what the
+    /// « Ajouter au vocabulaire » pill checks against.
     func refreshSupplementaryLexicon(from controller: UIInputViewController) {
+        // Called from `viewWillAppear`, on the main thread.
+        MainActor.assumeIsolated { KeyboardVocabularyState.shared.refreshVocabulary() }
         controller.requestSupplementaryLexicon { [engine] lexicon in
             let entries = lexicon.entries.map { (userInput: $0.userInput, documentText: $0.documentText) }
             let supplementary = SupplementaryLexicon(entries: entries)
@@ -366,9 +320,22 @@ class SuggestionState: ObservableObject {
 
     /// Resets the suggestion state to idle.
     func clear() {
-        suggestions = []
-        mode = .idle
-        currentWord = ""
+        // A completion still being computed belongs to the text that was just cleared.
+        if !inFlightIsPrediction {
+            currentSuggestionWork?.cancel()
+            publishGeneration &+= 1
+        }
+        publish(suggestions: [], mode: .idle, currentWord: "")
+    }
+
+    /// Assigns only what changed. WHY: every `@Published` assignment fires
+    /// `objectWillChange`, equal value or not, and `KeyboardRootView` observes this
+    /// object, so a redundant assignment re-evaluates the whole SwiftUI root, toolbar
+    /// included. `clear()` runs on most keystrokes in a field without suggestions.
+    private func publish(suggestions newSuggestions: [String], mode newMode: SuggestionMode, currentWord newWord: String) {
+        if suggestions != newSuggestions { suggestions = newSuggestions }
+        if mode != newMode { mode = newMode }
+        if currentWord != newWord { currentWord = newWord }
     }
 
     /// Updates the prediction engine's language.
@@ -378,6 +345,9 @@ class SuggestionState: ObservableObject {
 
     /// Whether the active language's dictionary does not know this word (#287).
     /// The word-boundary learning site asks before recording anything.
+    /// The language the engine corrects in (« fr »).
+    var languageCode: String { engine.languageCode }
+
     func isUnknownToDictionary(_ word: String) -> Bool {
         engine.isUnknownToDictionary(word)
     }
@@ -410,7 +380,7 @@ class SuggestionState: ObservableObject {
         }
 
         // Cancel any in-flight completion work
-        currentSuggestionWork?.cancel()
+        let generation = beginGeneration(prediction: true)
 
         let work = DispatchWorkItem { [weak self] in
             guard let self = self else { return }
@@ -418,15 +388,17 @@ class SuggestionState: ObservableObject {
             // Extract last 1-2 complete words from context
             let words = self.extractLastWords(from: context, count: 2)
             guard !words.isEmpty else {
-                DispatchQueue.main.async { self.clear() }
+                DispatchQueue.main.async {
+                    guard generation == self.publishGeneration else { return }
+                    self.clear()
+                }
                 return
             }
 
             let predictions = self.engine.predictNextWords(after: words)
 
             DispatchQueue.main.async { [weak self] in
-                guard let self = self else { return }
-                guard !(self.currentSuggestionWork?.isCancelled ?? true) else { return }
+                guard let self = self, generation == self.publishGeneration else { return }
 
                 if let undo = self.pendingUndo {
                     var undoSuggestions = [undo.originalWord]
@@ -472,6 +444,20 @@ class SuggestionState: ObservableObject {
     ///
     /// WHY not just split on spaces: Swift's enumerateSubstrings handles
     /// Unicode word boundaries correctly (apostrophes, hyphens, etc.).
+    /// The third word from the end of `text` (« il » in « il ne peu »), for the
+    /// context rules that look two words back.
+    static func wordBeforePrevious(in text: String) -> String? {
+        // The tail only: this runs at every keystroke. A word cut by its start is dropped.
+        let tail = text.suffix(96)
+        var words: [(word: String, start: String.Index)] = []
+        text.enumerateSubstrings(in: tail.startIndex..., options: .byWords) { substring, range, _, _ in
+            if let word = substring { words.append((word, range.lowerBound)) }
+            if words.count > 3 { words.removeFirst() }
+        }
+        if tail.startIndex != text.startIndex, words.count == 3, words[0].start == tail.startIndex { return nil }
+        return words.count >= 3 ? words[words.count - 3].word : nil
+    }
+
     private func extractPreviousWord(from text: String, currentWord: String) -> String? {
         var words: [String] = []
         text.enumerateSubstrings(in: text.startIndex..., options: .byWords) { substring, _, _, _ in

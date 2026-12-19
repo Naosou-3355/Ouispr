@@ -1,5 +1,5 @@
 // OuisprCore/Tests/OuisprCoreTests/TranscriptionHistoryStoreTests.swift
-// The history store (#70): the cap, the order, the deletes and the round trip.
+// The history store (#70): no cap, the order, the deletes and the round trip.
 //
 // WHY a temporary file rather than the App Group container: the store's whole
 // contract is "what you appended is what you read back after a relaunch", and a
@@ -52,23 +52,44 @@ final class TranscriptionHistoryStoreTests: XCTestCase {
         XCTAssertEqual(store.records.map(\.text), ["trois", "deux", "un"])
     }
 
-    // MARK: - Cap
+    // MARK: - No cap
 
-    func testCapDropsTheOldestRecord() {
+    /// Nothing falls off: well past the old 200 limit every record is kept, in
+    /// order, and survives a reload from disk.
+    func testHistoryKeepsEveryRecordWithoutACap() {
         let store = makeStore()
-        for index in 0..<TranscriptionHistoryStore.maxRecords {
+        for index in 0..<450 {
             store.append(record("entry \(index)"))
         }
-        XCTAssertEqual(store.records.count, TranscriptionHistoryStore.maxRecords)
-        XCTAssertEqual(store.records.last?.text, "entry 0")
+        XCTAssertEqual(store.records.count, 450)
+        XCTAssertEqual(store.records.first?.text, "entry 449")
+        XCTAssertEqual(store.records.last?.text, "entry 0", "The oldest record is still there.")
 
-        store.append(record("overflow"))
+        let reloaded = TranscriptionHistoryStore(fileURL: url, isEntitled: { true })
+        XCTAssertEqual(reloaded.records.count, 450)
+        XCTAssertEqual(reloaded.records.last?.text, "entry 0")
+    }
 
-        XCTAssertEqual(store.records.count, TranscriptionHistoryStore.maxRecords,
-                       "The cap holds; the store never grows past it.")
-        XCTAssertEqual(store.records.first?.text, "overflow")
-        XCTAssertEqual(store.records.last?.text, "entry 1",
-                       "FIFO: the oldest entry is the one that falls off.")
+    /// An undecodable file is moved aside before anything can overwrite it, so a
+    /// format mismatch can never erase the user's dictations.
+    func testUnreadableFileIsMovedAsideNotOverwritten() throws {
+        let garbage = Data("not json".utf8)
+        try garbage.write(to: url)
+
+        let store = makeStore()
+        XCTAssertTrue(store.records.isEmpty)
+        store.append(record("after"))
+
+        let folder = url.deletingLastPathComponent()
+        let base = url.deletingPathExtension().lastPathComponent
+        let aside = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+            .filter { $0.hasPrefix(base + ".unreadable-") }
+        XCTAssertEqual(aside.count, 1)
+        let asideURL = folder.appendingPathComponent(aside[0])
+        defer { try? FileManager.default.removeItem(at: asideURL) }
+        let kept = try Data(contentsOf: asideURL)
+        XCTAssertEqual(kept, garbage, "The unreadable bytes are kept as they were.")
+        XCTAssertEqual(makeStore().records.map(\.text), ["after"])
     }
 
     func testEmptyTextIsNotSaved() {

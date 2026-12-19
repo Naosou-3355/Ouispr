@@ -12,6 +12,7 @@ final class ToolbarCentreSlotTests: XCTestCase {
                          errorMessage: String? = nil,
                          recoveredTranscriptionPending: Bool = false,
                          offersDictationUndo: Bool = false,
+                         vocabularyPill: ToolbarCentreSlot.VocabularyPill? = nil,
                          hasSuggestions: Bool = false,
                          dictationUnavailable: Bool = false,
                          polishUnavailable: Bool = false,
@@ -24,6 +25,7 @@ final class ToolbarCentreSlotTests: XCTestCase {
             errorMessage: errorMessage,
             recoveredTranscriptionPending: recoveredTranscriptionPending,
             offersDictationUndo: offersDictationUndo,
+            vocabularyPill: vocabularyPill,
             hasSuggestions: hasSuggestions,
             dictationUnavailable: dictationUnavailable,
             polishUnavailable: polishUnavailable,
@@ -35,6 +37,52 @@ final class ToolbarCentreSlotTests: XCTestCase {
     }
 
     // MARK: - The ladder, one rung at a time
+
+    // MARK: Vocabulary pill (lot 1.10)
+
+    func testTheVocabularyPillOutranksTheSuggestionsAndEverythingBelow() {
+        XCTAssertEqual(
+            resolve(
+                vocabularyPill: .offer(term: "Pivi"), hasSuggestions: true, dictationUnavailable: true,
+                polishUnavailable: true, armedModeName: "List", offersPanelHint: true, offersDiscoveryHint: true
+            ),
+            .vocabulary(.offer(term: "Pivi"))
+        )
+    }
+
+    func testTheDictationUndoOutranksTheVocabularyPill() {
+        XCTAssertEqual(
+            resolve(offersDictationUndo: true, vocabularyPill: .added(term: "Pivi"), hasSuggestions: true),
+            .dictationUndo
+        )
+    }
+
+    func testTheErrorAndTheRecoveredTextOutrankTheVocabularyPill() {
+        XCTAssertEqual(resolve(errorMessage: "boom", vocabularyPill: .offer(term: "Pivi")), .error("boom"))
+        XCTAssertEqual(
+            resolve(recoveredTranscriptionPending: true, vocabularyPill: .offer(term: "Pivi")),
+            .recoveredTranscription
+        )
+        XCTAssertEqual(resolve(isChoosingMode: true, vocabularyPill: .offer(term: "Pivi")), .choosingMode)
+    }
+
+    func testTheVocabularyPillKeepsTheHamburger() {
+        XCTAssertFalse(ToolbarCentreSlot.vocabulary(.offer(term: "Pivi")).evictsHamburger)
+        XCTAssertFalse(ToolbarCentreSlot.vocabulary(.added(term: "Pivi")).evictsHamburger)
+    }
+
+    // MARK: Correction strip (lot 1.0)
+
+    func testTheCorrectionStripTakesTheVocabularyRungAndEvictsTheHamburger() {
+        let strip = ToolbarCentreSlot.VocabularyPill.correction(term: "Cartié", correction: "Cartier")
+        XCTAssertEqual(resolve(vocabularyPill: strip, hasSuggestions: true, offersPanelHint: true), .vocabulary(strip))
+        XCTAssertTrue(ToolbarCentreSlot.vocabulary(strip).evictsHamburger)
+        XCTAssertTrue(ToolbarCentreSlot.vocabulary(.correctionMemorized(term: "Cartié", correction: "Cartier")).evictsHamburger)
+        // The confirmation after a replacement is one capsule: the ☰ comes back.
+        XCTAssertFalse(ToolbarCentreSlot.vocabulary(.corrected(original: "Cartié", correction: "Cartier")).evictsHamburger)
+        XCTAssertEqual(resolve(offersDictationUndo: true, vocabularyPill: strip), .dictationUndo)
+        XCTAssertEqual(resolve(errorMessage: "boom", vocabularyPill: strip), .error("boom"))
+    }
 
     /// The fan is open under the user's thumb, so the bar titles it — even over an
     /// error, which by then describes a dictation that already ended.

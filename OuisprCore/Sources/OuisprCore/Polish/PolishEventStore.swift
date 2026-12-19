@@ -128,7 +128,8 @@ public enum PolishEventStore {
             }
             guard let handle = try? FileHandle(forWritingTo: coordURL) else { return }
             defer { try? handle.close() }
-            try? handle.seekToEnd()
+            // Without the end, a write would land at offset 0 over the oldest events.
+            guard (try? handle.seekToEnd()) != nil else { return }
             try? handle.write(contentsOf: payload)
         }
     }
