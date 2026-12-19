@@ -14,6 +14,17 @@ import Foundation
 enum EmojiSearchFR {
     /// Reverse index: French keyword → emojis that match.
     /// Keywords are lowercased, accented (é, è, ê, etc.) for proper matching.
+    /// The emoji Apple's bar would offer for `word` as it is typed (« pizza » → 🍕),
+    /// or nil: a keyword typed in full, three letters or more, first emoji of its list.
+    ///
+    /// WHY whole keywords only: the search matches substrings, which in the bar would
+    /// put an emoji under half the words typed (« feu » inside « feuille »).
+    static func predictedEmoji(forWord word: String) -> String? {
+        let lowered = word.lowercased()
+        guard lowered.count >= 3 else { return nil }
+        return keywords[lowered]?.first
+    }
+
     static let keywords: [String: [String]] = [
         // MARK: - Emotions & expressions
         "sourire": ["😀", "😃", "😄", "😁", "😊", "🙂", "☺️", "😺"],

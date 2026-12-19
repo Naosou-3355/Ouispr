@@ -194,6 +194,15 @@ final class AOSPTrieEngine {
         return (fullCorrection, Array(alts))
     }
 
+    /// The trie's best correction of a lowercased word without apostrophe, with its
+    /// score, for passes that compare two lookups (`FuzzyContraction`). Nil when the
+    /// word is already right or nothing is close enough.
+    func scoredCorrection(_ lowered: String) -> (word: String, score: Float)? {
+        guard bridge.isLoaded(), !lowered.isEmpty,
+              let result = bridge.spellCheck(lowered, maxEditDistance: 2.0) else { return nil }
+        return (result.correction, result.score)
+    }
+
     /// Whether a dictionary is loaded and ready for lookups.
     var isLoaded: Bool { bridge.isLoaded() }
 
@@ -204,6 +213,14 @@ final class AOSPTrieEngine {
     func wordExists(_ word: String) -> Bool {
         guard bridge.isLoaded() else { return false }
         return bridge.wordExists(word)
+    }
+
+    /// Whether the word exists and an exact typing of it is trusted. The French
+    /// dictionary flags its long tail of rarer words weak (`tools/dict_builder.py --weak`):
+    /// they can be suggested and kept, but a typo landing on one is still corrected.
+    func wordIsTrusted(_ word: String) -> Bool {
+        guard bridge.isLoaded() else { return false }
+        return bridge.wordIsTrusted(word)
     }
 
     /// Get the frequency of a word in the trie (0 if not found).

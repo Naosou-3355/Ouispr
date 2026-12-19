@@ -161,6 +161,8 @@ final class OuisprKeyboardBridge: NSObject,
     // MARK: - GiellaKeyboardViewDelegate
 
     func didTriggerKey(_ key: KeyDefinition) {
+        let signpost = KeyTapSignposter.beginKeyHandled()
+        defer { KeyTapSignposter.endKeyHandled(signpost) }
         // The first keystroke after a dictation ends its undo offer (#266). The
         // safety check would refuse anyway once the typed character lands, but the
         // proxy's view of the document can lag the keystroke by an event, and an
@@ -168,6 +170,11 @@ final class OuisprKeyboardBridge: NSObject,
         // tapped. Ending it at the source does not depend on the host's timing.
         if Self.editsDocument(key) {
             KeyboardState.shared.invalidateDictationUndo(reason: "keystroke")
+            // A keystroke replaces any selection: the « Mémoriser » pill and the
+            // correction cells it offered go with it (retour 8, see `keystrokeTyped`).
+            // UIKit delivers key touches on the main thread; the pill state is main-actor
+            // isolated (SuggestionState reaches it the same way).
+            MainActor.assumeIsolated { KeyboardVocabularyState.shared.keystrokeTyped() }
         }
 
         switch key.type {
@@ -891,6 +898,11 @@ final class OuisprKeyboardBridge: NSObject,
         guard !freshWord.unicodeScalars.contains(where: { CharacterSet.decimalDigits.contains($0) })
         else { return false }
 
+        // Guard: never autocorrect inside a URL, an e-mail address or a path: the
+        // word is only its last letters, and correcting them breaks the link.
+        // Nothing is learned from it either.
+        guard !LinkLikeToken.isAtCursor(context: context) else { return false }
+
         // Extract previous word for n-gram context boost
         let previousWord: String? = {
             var words: [String] = []
@@ -939,6 +951,10 @@ final class OuisprKeyboardBridge: NSObject,
         if mirrorSync.isSuspect {
             wordWasEvaluated = false
         }
+
+        // A one-letter word is never learned (its correction is the engine's call:
+        // only the context table touches it, see `TextPredictionEngine.spellCheck`).
+        if freshWord.count < 2 { wordWasEvaluated = false }
 
         let proposal = autocorrectRuns
             ? state.performSpellCheck(
@@ -1110,6 +1126,9 @@ final class OuisprKeyboardBridge: NSObject,
         rejectionMemory?.documentEmptied()
     }
 
+    /// Bumped by each host change, so only the last settle check runs.
+    fileprivate var hostSettleToken = 0
+
     /// Learns a word restored by Undo once the user moves on past it unchanged.
     /// Called before anything is inserted after a word boundary.
     private func learnWordMovedPast() {
@@ -1197,7 +1216,7 @@ final class OuisprKeyboardBridge: NSObject,
             let beforeInput = proxy.documentContextBeforeInput ?? ""
             if beforeInput.isEmpty {
                 // Beginning of text field -- capitalize first letter
-                kbView.page = .shifted
+                setPage(.shifted, on: kbView)
                 isManualShift = false
             } else {
                 let trimmed = beforeInput.trimmingCharacters(in: .whitespaces)
@@ -1211,32 +1230,67 @@ final class OuisprKeyboardBridge: NSObject,
 
                 if endsWithSentencePunctuation && (lastInputChar == " " || lastInputChar == "\n") {
                     // After sentence-ending punctuation + space/newline -> capitalize
-                    kbView.page = .shifted
+                    setPage(.shifted, on: kbView)
                     isManualShift = false
                 } else if lastInputChar == "\n" {
                     // After a newline (return key) -> capitalize for new paragraph
-                    kbView.page = .shifted
+                    setPage(.shifted, on: kbView)
                     isManualShift = false
                 } else if kbView.page == .shifted && !isManualShift {
                     // Was shifted from autocap, now typing regular text -> return to normal
-                    kbView.page = .normal
+                    setPage(.normal, on: kbView)
                 }
             }
 
         case .words:
             let beforeInput = proxy.documentContextBeforeInput ?? ""
             if beforeInput.isEmpty || beforeInput.last == " " || beforeInput.last == "\n" {
-                kbView.page = .shifted
+                setPage(.shifted, on: kbView)
                 isManualShift = false
             } else if kbView.page == .shifted && !isManualShift {
-                kbView.page = .normal
+                setPage(.normal, on: kbView)
             }
 
         case .allCharacters:
-            kbView.page = .capslock
+            setPage(.capslock, on: kbView)
 
         default: // .none
             break
+        }
+    }
+
+    /// Sets the page only when it differs. WHY: `GiellaKeyboardView.page`'s `didSet`
+    /// reloads the whole grid, equal value or not, and autocapitalization re-asserts
+    /// `.shifted` on every space after « . » and every backspace in an empty field.
+    private func setPage(_ page: KeyboardPage, on keyboard: GiellaKeyboardView) {
+        if keyboard.page != page { keyboard.page = page }
+    }
+}
+
+// MARK: - Host settle check
+
+/// WHY an extension: keeps the class body under the type_body_length limit.
+extension OuisprKeyboardBridge {
+    /// Reads the field again once the host has finished changing it (retour 18, Alex's
+    /// video of 2 Dec 2026): after a message was sent, the field was empty but the bar
+    /// still offered « ca », « ça », « cad » from the sent text, and the first letter
+    /// came out lower case. Messages tells the keyboard before it has emptied the field,
+    /// so the reading taken then still sees the old text.
+    ///
+    /// One deferred read, 120 ms later, and only for a field that has become empty:
+    /// nothing runs while the user types into text (the context is not empty), and a
+    /// newer host change cancels the older check.
+    func scheduleHostSettleCheck() {
+        hostSettleToken &+= 1
+        let token = hostSettleToken
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in
+            guard let self, token == self.hostSettleToken,
+                  let proxy = self.controller?.textDocumentProxy,
+                  (proxy.documentContextBeforeInput ?? "").isEmpty,
+                  (proxy.documentContextAfterInput ?? "").isEmpty else { return }
+            self.hostTextChanged()
+            self.suggestionState?.clear()
+            self.updateCapitalization()
         }
     }
 }

@@ -17,8 +17,9 @@ import OuisprCore
 /// the replacement pass only acts on variants. It made the field required. #819 made it
 /// optional again, because a user often does not know yet how Ouispr will misspell a
 /// word and had no way to save it at all. What stays from #536 is the honesty: the
-/// sheet says a term alone changes nothing yet, and the row says the term is waiting
-/// for a misspelling (`VocabularyEntry.hasEffect`) instead of claiming to replace one.
+/// row says what a term alone does — since lot 1.10 its close spellings are
+/// recognised and the keyboard protects it (`VocabularyEntry.hasEffect`) — instead of
+/// claiming to replace a variant it does not have.
 struct VocabularyListView: View {
 
     @StateObject private var store = VocabularyStore.shared
@@ -46,14 +47,25 @@ struct VocabularyListView: View {
     /// Group, which publishes nothing.
     @EnvironmentObject private var proStatus: ProStatusManager
 
-    /// Whether the terms below the switch are live: `FeatureGate.isAvailable`, the one
-    /// predicate. Off, they stay visible and cannot be edited, since the replacement
-    /// pass applies none of them (#216 decision 5).
+    /// Whether the terms below the switch are live: `VocabularyAvailability.isEntitled`,
+    /// the switch alone since the user's own list became free (Pro offer, 25 Nov 2026).
+    /// Off, they stay visible and cannot be edited, since the replacement pass applies
+    /// none of them (#216 decision 5).
     private var isAvailable: Bool {
         _ = switches.isOn(.vocabulary)
-        _ = proStatus.isProActive
-        return FeatureGate.isAvailable(.vocabulary)
+        return VocabularyAvailability.isEntitled
     }
+
+    /// Whether "Analyze my transcriptions" opens the suggestions, the Pro half of the
+    /// feature; without Pro it opens the Ouispr Pro window on it.
+    private var suggestionsAreUnlocked: Bool {
+        _ = switches.isOn(.vocabulary)
+        _ = proStatus.isProActive
+        return VocabularyAvailability.suggestionsAreUnlocked
+    }
+
+    /// Opens the Ouispr Pro window from the suggestions button.
+    @State private var showsPaywall = false
 
     var body: some View {
         List {
@@ -93,14 +105,22 @@ struct VocabularyListView: View {
                 // it named the polish prompt, which #536 measured as doing nothing.
                 // A replacement is what the feature does, so it is what the footer
                 // describes.
+                //
+                // Only when some entry has a variant: under a list of terms saved on
+                // their own, « these variants » named nothing on screen.
                 if writeFailed {
                     Text("Could not save. Your device may be out of storage.")
                         .foregroundColor(.red)
-                } else {
+                } else if store.entries.contains(where: \.hasVariants) {
                     Text("When Ouispr writes one of these variants, it is replaced by your spelling.")
                 }
             }
             .proFeatureContent(isAvailable: isAvailable)
+
+            // What automatic learning stored, with a one-tap cancel (lot 1.11). Not
+            // dimmed with the rest: taking a pair back is a removal, and removals stay
+            // open whatever the switch or the entitlement.
+            VocabularyLearnedSection()
 
             Section {
                 Button {
@@ -120,9 +140,23 @@ struct VocabularyListView: View {
             // Below **Add a term** because it is another way of adding one.
             Section {
                 Button {
-                    showSuggestions = true
+                    if suggestionsAreUnlocked {
+                        showSuggestions = true
+                    } else if PremiumFlags.paywallVisible {
+                        showsPaywall = true
+                    }
                 } label: {
-                    Label("Analyze my transcriptions", systemImage: "text.magnifyingglass")
+                    HStack {
+                        Label("Analyze my transcriptions", systemImage: "text.magnifyingglass")
+                        Spacer()
+                        // Marked rather than hidden, for #395's reason: a user who
+                        // subscribes would otherwise never learn it was there.
+                        if !suggestionsAreUnlocked && PremiumFlags.paywallVisible {
+                            Text(verbatim: "Pro")
+                                .font(.ouisprCaption.weight(.semibold))
+                                .foregroundColor(.secondary)
+                        }
+                    }
                 }
             } footer: {
                 Text("Words from your History that Ouispr may be getting wrong.")
@@ -140,6 +174,12 @@ struct VocabularyListView: View {
         }
         .navigationTitle("Vocabulary")
         .navigationBarTitleDisplayMode(.inline)
+        // Terms added from the keyboard's pill since the app last came forward
+        // (lot 1.10): the list shows them, and an undo there takes one back.
+        .onAppear { store.drainKeyboardInbox() }
+        // A learned variant the user removed here (a deleted row, Reset) leaves
+        // « Appris automatiquement » at once, and is not learned again (lot 1.11).
+        .onChange(of: store.entries) { VocabularyLearner.shared.pruneVanished() }
         .toolbar {
             if !store.isEmpty {
                 EditButton()
@@ -156,6 +196,7 @@ struct VocabularyListView: View {
                 VocabularySuggestionsView()
             }
         }
+        .paywallCover(isPresented: $showsPaywall, entry: .feature(.vocabulary))
         .confirmationDialog(
             "Reset vocabulary?",
             isPresented: $showResetConfirmation,
@@ -186,15 +227,20 @@ struct VocabularyListView: View {
                     // front of it twice. One word carries the direction, and the
                     // second line was already there so the row does not grow.
                     //
-                    // The other branch is a term saved on its own, to watch (#819).
-                    // It replaces nothing, and the row says so without a warning
-                    // tint: nothing is wrong, the misspelling is simply not known yet.
-                    if entry.hasEffect {
+                    // The other branches are a term saved on its own (#819, the
+                    // keyboard's pill). Since lot 1.10 it is recognised in dictations
+                    // through its close spellings and never corrected by the keyboard;
+                    // a term too short for the fuzzy pass (`AI`) is only protected.
+                    if entry.hasVariants {
                         Text("Replaces: \(entry.variantsLine)")
                             .font(.ouisprCaption)
                             .foregroundColor(.secondary)
+                    } else if entry.hasEffect {
+                        Text("Recognized in dictations, protected in the keyboard")
+                            .font(.ouisprCaption)
+                            .foregroundColor(.secondary)
                     } else {
-                        Text("Waiting for misspellings")
+                        Text("Protected in the keyboard")
                             .font(.ouisprCaption)
                             .foregroundColor(.secondary)
                     }
@@ -284,14 +330,14 @@ struct VocabularyEditorView: View {
     /// What the two fields would produce, or nil when the term is empty or too long.
     /// Building the real entry rather than validating a copy of its rules keeps the
     /// Save button and the model from ever disagreeing.
+    /// An edit goes through `editing`, so the fields this sheet does not show (context
+    /// words, origin) survive it.
     private var candidate: VocabularyEntry? {
-        VocabularyEntry(
-            term: term,
-            variants: VocabularyEntry.variants(fromLine: variantsLine),
-            isEnabled: subject.entry?.isEnabled ?? true,
-            id: subject.entry?.id ?? UUID(),
-            dateAdded: subject.entry?.dateAdded ?? Date()
-        )
+        let variants = VocabularyEntry.variants(fromLine: variantsLine)
+        if let existing = subject.entry {
+            return existing.editing(term: term, variants: variants)
+        }
+        return VocabularyEntry(term: term, variants: variants)
     }
 
     private var duplicatesAnotherTerm: Bool {
@@ -331,7 +377,7 @@ struct VocabularyEditorView: View {
     /// filling. It drives the explanation under that field, so it stays false on an
     /// untouched new-term sheet, where the general explanation reads better.
     private var variantsMissing: Bool {
-        candidate?.hasEffect == false
+        candidate?.hasVariants == false
     }
 
     private var canSave: Bool {
@@ -339,7 +385,7 @@ struct VocabularyEditorView: View {
         // A term on its own is saved, to watch (#819). A merge still needs a
         // variant: it adds to a stored term, and without one Save would store
         // nothing and close as if it had.
-        if mergeTarget != nil { return candidate.hasEffect }
+        if mergeTarget != nil { return candidate.hasVariants }
         return !duplicatesAnotherTerm
     }
 
@@ -387,13 +433,13 @@ struct VocabularyEditorView: View {
                 Text("What Ouispr writes instead")
             } footer: {
                 // Three states, in the order they can occur. The middle one does not
-                // block Save (#819): it says, without a warning tint, that a term
-                // saved on its own changes nothing yet (#536).
+                // block Save (#819): it says, without a warning tint, what a term
+                // saved on its own still does (lot 1.10).
                 if saveFailed {
                     Text("Could not save. Your device may be out of storage.")
                         .foregroundColor(.red)
                 } else if variantsMissing {
-                    Text("Optional. Without a misspelling, this term changes nothing yet. Add one when you spot it.")
+                    Text("Optional. Without a misspelling, Ouispr already recognizes close spellings of this term and the keyboard never corrects it. Add one when you spot it.")
                         .foregroundColor(.secondary)
                 } else {
                     Text("Separated by commas. Ouispr replaces each of them with your spelling.")

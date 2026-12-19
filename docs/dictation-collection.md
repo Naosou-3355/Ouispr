@@ -23,7 +23,7 @@ Champs de `sample.json` (et de chaque entrée de `manifest.json`) :
 |---|---|
 | `id`, `createdAt` | identifiant, date ISO 8601 |
 | `durationSeconds`, `sampleRate` | durée et fréquence de `audio.wav` |
-| `language`, `engine`, `origin` | `fr`/`en`/`auto`, `PK` (Parakeet) ou `WK` (Whisper), `keyboard` ou `app` |
+| `language`, `engine`, `origin` | `fr`/`en`/`auto`, `PK` (Parakeet), `WK` (Whisper) ou `AP` (moteur d'Apple, dictée faite dans le clavier app fermée, Beta), `keyboard` ou `app` |
 | `engineRaw` | sortie du moteur quand le vocabulaire l'a modifiée ; absent sinon |
 | `raw` | texte transmis au nettoyage |
 | `polished` | texte nettoyé (absent si le nettoyage n'a rien produit) |

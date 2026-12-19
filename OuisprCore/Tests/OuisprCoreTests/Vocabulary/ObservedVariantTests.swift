@@ -88,7 +88,7 @@ final class ObservedVariantTests: XCTestCase {
         let entry = try XCTUnwrap(VocabularyEntry(
             term: "Parakeet", variants: VocabularyEntry.variants(fromLine: variant)
         ))
-        XCTAssertTrue(entry.hasEffect)
+        XCTAssertTrue(entry.hasVariants)
         XCTAssertEqual(
             CustomVocabulary.corrected("J'utilise parakit sur iPhone.", entries: [entry]),
             "J'utilise Parakeet sur iPhone."

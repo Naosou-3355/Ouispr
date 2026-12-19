@@ -87,7 +87,7 @@ private struct VoiceNotesChapterHeader: View {
         .padding(.bottom, 14)
         .id(chapter)
         .transition(.opacity)
-        .animation(.easeInOut(duration: 0.3), value: chapter)
+        .animation(.easeInOut(duration: Motion.standard), value: chapter)
     }
 
     private var caption: Text {
@@ -136,7 +136,7 @@ private struct VoiceNotesChapterHeader: View {
         HStack(spacing: 5) {
             Text(verbatim: "\(number)")
                 .fontWeight(.bold)
-                .foregroundStyle(Color.ouisprAccent)
+                .foregroundStyle(Color.ouisprAccentText)
             label
                 .foregroundStyle(.primary)
         }
@@ -230,10 +230,10 @@ struct VoiceNotesScene: View {
         // The fades between the chapters and at the loop's end: the screen goes dark on
         // the phone's own background, not on the card.
         .opacity(frame.screenOpacity)
-        .animation(.easeOut(duration: 0.3), value: frame.readerIsOpen)
-        .animation(.easeOut(duration: 0.3), value: frame.sheet)
-        .animation(.easeOut(duration: 0.2), value: frame.contextMenuIsOpen)
-        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: frame.ouisprIsFavourite)
+        .animation(.easeOut(duration: Motion.standard), value: frame.readerIsOpen)
+        .animation(.easeOut(duration: Motion.standard), value: frame.sheet)
+        .animation(.easeOut(duration: Motion.quick), value: frame.contextMenuIsOpen)
+        .animation(Motion.snappy, value: frame.ouisprIsFavourite)
     }
 }
 
@@ -462,7 +462,7 @@ private struct VoiceNotesShareSheet: View {
         HStack(spacing: 12) {
             Image(systemName: "waveform")
                 .font(.system(size: 18, weight: .medium))
-                .foregroundStyle(Color.ouisprAccent)
+                .foregroundStyle(Color.ouisprAccentText)
                 .frame(width: 44, height: 44)
                 .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.ouisprSurface))
             VStack(alignment: .leading, spacing: 2) {
@@ -712,9 +712,9 @@ private struct VoiceNotesReader: View {
     /// `VoiceNoteReaderView.header`: 52 pt, 12 pt sides, 4 pt top.
     private var header: some View {
         HStack(spacing: 0) {
-            barButton("xmark", tint: .ouisprPillIconSecondary)
+            barButton("xmark")
             Spacer(minLength: 0)
-            barButton("trash", tint: .red)
+            barButton("trash")
         }
         .overlay {
             HStack(spacing: 6) {
@@ -734,13 +734,11 @@ private struct VoiceNotesReader: View {
         .frame(height: 52)
     }
 
-    /// `VoiceNoteReaderView.barButton`'s look: a 56 × 36 glass capsule.
-    private func barButton(_ systemName: String, tint: Color) -> some View {
+    /// `VoiceNoteReaderView.barButton`'s look: a bare ink glyph in a 56 × 44 slot.
+    private func barButton(_ systemName: String) -> some View {
         Image(systemName: systemName)
-            .font(.system(size: 17, weight: .medium))
-            .foregroundColor(tint)
-            .frame(width: 56, height: 36)
-            .ouisprGlass(in: Capsule())
+            .font(.system(size: 19, weight: .bold))
+            .foregroundStyle(Color.ouisprInk)
             .frame(width: 56, height: 44)
     }
 
@@ -762,10 +760,9 @@ private struct VoiceNotesReader: View {
     private var actionRow: some View {
         HStack(spacing: 10) {
             Image(systemName: "arrow.up.forward.app")
-                .font(.system(size: 17, weight: .medium))
-                .foregroundColor(.ouisprPillIconSecondary)
+                .font(.system(size: 19, weight: .semibold))
+                .foregroundStyle(Color.ouisprInk)
                 .frame(width: 44, height: 44)
-                .ouisprGlass(in: Circle())
 
             Text(verbatim: KeyboardStrings.text("Insert"))
                 .font(.system(size: 16, weight: .semibold))
