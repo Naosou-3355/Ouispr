@@ -719,6 +719,18 @@ public enum LogEvent: Sendable {
 
     // MARK: - Computed Properties
 
+    /// Whether this event's formatted line carries the user's own words.
+    ///
+    /// True only for the one deliberate exception, a test build's drift retry span
+    /// (#861). The persistent file keeps that text on purpose; the `os.log` mirror must
+    /// not, because a `.public` unified log line ends up in sysdiagnoses and in the
+    /// Console of any Mac the iPhone is plugged into. `PersistentLog` forwards such a
+    /// line as `.private`, which a debugger attached from Xcode still shows.
+    public var carriesUserText: Bool {
+        if case .driftRetrySpanReplaced(_, _, _, _, .testBuild) = self { return true }
+        return false
+    }
+
     /// Log level derived from the event type.
     /// Failures = error, deferred/warnings = warning, starts/completes = info,
     /// stops/internal state = debug.

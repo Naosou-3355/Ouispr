@@ -542,6 +542,13 @@ public enum PersistentLog {
         // no keystrokes). Without .public, os.log masks ALL interpolated values as
         // <private> in the Xcode console, making debugging impossible.
         let msg = "\(event.name) \(event.message)"
+        // The one exception (#861): a line that carries the user's words is mirrored
+        // as `.private`, so the unified log redacts it outside a debugger. The file
+        // log above still holds the full line.
+        if event.carriesUserText {
+            logger.notice("\(event.name, privacy: .public) \(event.message, privacy: .private)")
+            return
+        }
         switch event.level {
         case .debug: logger.debug("\(msg, privacy: .public)")
         case .info: logger.info("\(msg, privacy: .public)")

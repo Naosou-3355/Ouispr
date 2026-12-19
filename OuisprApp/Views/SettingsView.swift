@@ -631,6 +631,9 @@ struct SettingsView: View {
                 // Shared voice notes among them leave the keyboard too (#639).
                 VoiceNoteProcessor.shared.withdrawKeyboardDeliveries(history.records.map(\.id), reason: "historyCleared")
                 history.clear()
+                // The polish debug ring holds the same dictations' text for seven
+                // days; "every transcription saved on this device" includes it.
+                Task { await PolishCoordinator.shared.clearMetricsRing() }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
