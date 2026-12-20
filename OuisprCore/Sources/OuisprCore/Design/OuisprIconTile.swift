@@ -1,10 +1,10 @@
 #if os(iOS)
 // OuisprCore/Sources/OuisprCore/Design/OuisprIconTile.swift
-// The app icon drawn in SwiftUI: the logo on its dark squircle tile.
+// The app icon drawn in SwiftUI: the logo on its squircle tile.
 import SwiftUI
 
 /// The Ouispr app icon, drawn in SwiftUI: `OuisprLogo` centered on the icon's
-/// dark gradient tile, with the faint accent stroke along its edge.
+/// tile, white in light mode and black in dark mode, like the home screen icon.
 ///
 /// WHY a view and not the AppIcon image:
 /// iOS does not expose an app's own icon as an image a view can load, and a copy
@@ -17,10 +17,12 @@ import SwiftUI
 /// Here the side is `logoHeight × 80 / 42`, so the tile is square and the bars fill
 /// it exactly as they fill the icon (#636).
 ///
-/// Effects that belong to one screen (the paywall's blue glow) stay with the caller.
+/// Effects that belong to one screen (the paywall's glow) stay with the caller.
 public struct OuisprIconTile: View {
     /// Height of the logo's tallest bar. The tile's side derives from it.
     public var logoHeight: CGFloat
+
+    @Environment(\.colorScheme) private var colorScheme
 
     public init(logoHeight: CGFloat) {
         self.logoHeight = logoHeight
@@ -37,30 +39,18 @@ public struct OuisprIconTile: View {
             style: .continuous
         )
 
-        // Forcing the dark color scheme keeps OuisprLogo's side bars white on the
-        // dark tile in light mode too, matching the app icon.
+        // The tile follows the app icon: white with black bars in light mode, black
+        // with white bars in dark mode. OuisprLogo draws in `.primary`, which already
+        // inverts with the color scheme, so only the tile's fill is chosen here.
         OuisprLogo(height: logoHeight)
-            .environment(\.colorScheme, .dark)
             .frame(width: side, height: side)
-            .background(
-                tileShape.fill(
-                    // 135° in the SVG: from the top-left corner to the bottom-right one.
-                    LinearGradient(
-                        colors: [Color(hex: 0x0D2040), Color(hex: 0x071020)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-            )
+            .background(tileShape.fill(colorScheme == .dark ? Color.black : Color.white))
             .overlay(
-                // The icon's faint accent rim, fading out toward the bottom-right.
-                // strokeBorder draws inside the shape, so the tile keeps its size.
+                // A hairline edge so the white tile stays visible on a light background,
+                // and the black one on a dark background. strokeBorder draws inside the
+                // shape, so the tile keeps its size.
                 tileShape.strokeBorder(
-                    LinearGradient(
-                        colors: [Color.ouisprAccent.opacity(0.5), Color.ouisprAccent.opacity(0)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ),
+                    Color.primary.opacity(0.12),
                     lineWidth: OuisprLogoGeometry.tileStrokeWidth(forSide: side)
                 )
             )
