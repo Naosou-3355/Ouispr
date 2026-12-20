@@ -11,7 +11,7 @@
 - `diagnostics.log-export`: « Exporter les logs » through the share sheet.
 - `diagnostics.app-group-check`: « Diagnostic »: checks the storage shared by app and keyboard (App Group).
 - `diagnostics.about`: Version, GitHub link, Licences.
-- `diagnostics.typing-bench`: « Banc de frappe »: 20 fixed French phrases typed with one keyboard then another (the user labels which: Ouispr or Apple), scored as words per minute, share of right words and character errors (`TypingBenchScoring`). Results stay in the app's own defaults; « Partager les résultats » sends a text summary.
+- `diagnostics.typing-bench`: « Banc de frappe » (DEBUG builds only: the Settings row is compiled out of Release, TestFlight and App Store builds): 20 fixed French phrases typed with one keyboard then another (the user labels which: Ouispr or Apple), scored as words per minute, share of right words and character errors (`TypingBenchScoring`). Results stay in the app's own defaults; « Partager les résultats » sends a text summary.
 
 ## How to get to it (user POV)
 
