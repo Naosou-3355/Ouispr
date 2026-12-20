@@ -124,4 +124,39 @@ final class DictationSampleStoreTests: XCTestCase {
         // 2 is clamped to full scale, like 1.
         XCTAssertEqual(data[46..<48], data[50..<52])
     }
+
+    // MARK: - Hardening (security audit)
+
+    func testCollectionIsExcludedFromBackup() throws {
+        let store = makeStore()
+        XCTAssertNotNil(record(store))
+        _ = store.all() // waits for the background write
+        let values = try root.resourceValues(forKeys: [.isExcludedFromBackupKey])
+        XCTAssertEqual(values.isExcludedFromBackup, true)
+    }
+
+    func testExportRemovesOlderArchivesAndKeepsSamples() throws {
+        let exports = FileManager.default.temporaryDirectory
+            .appendingPathComponent("exports-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: exports, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: exports) }
+        let stale = exports.appendingPathComponent("\(DictationSampleStore.exportFilePrefix)old.zip")
+        let unrelated = exports.appendingPathComponent("autre.zip")
+        try Data([1]).write(to: stale)
+        try Data([1]).write(to: unrelated)
+
+        let store = DictationSampleStore(rootURL: root, defaults: defaults, exportDirectory: exports)
+        store.isEnabled = true
+        XCTAssertNotNil(record(store))
+        let archive = try store.makeExportArchive()
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: stale.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: archive.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: unrelated.path))
+
+        store.removeExportArchives()
+        XCTAssertEqual(store.all().count, 1) // waits for the queue; the collection is kept
+        XCTAssertFalse(FileManager.default.fileExists(atPath: archive.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: unrelated.path))
+    }
 }

@@ -33,7 +33,12 @@ extension DefaultKeyboardLayer {
 struct KeyboardRootView: View {
     let controllerID: String
     @ObservedObject private var state = KeyboardState.shared
-    @ObservedObject private var waveformDriver = KeyboardWaveformDriver.shared
+    /// Not observed here: the driver publishes every frame while the waveform moves,
+    /// and an observing root re-ran its whole body (keyboard, toolbar, overlay) sixty
+    /// times a second in each of the ~9 live keyboard roots (audit, 22 Nov 2026,
+    /// finding 15). Only `KeyboardWaveformView`, the leaf that draws the bars,
+    /// observes it.
+    private let waveformDriver = KeyboardWaveformDriver.shared
     /// Everything Smart Mode: the armed mode's name, the discovery hint, and the
     /// fan while the mic is held. A second observed object beside `KeyboardState`,
     /// exactly as the waveform driver above is — see `KeyboardSmartModeState`.
@@ -41,6 +46,7 @@ struct KeyboardRootView: View {
     /// Shared voice note transcripts waiting for this keyboard: the ☰ ring, the hint
     /// and the reader (#637, #639). A third observed object, for `smartModes`' reason.
     @ObservedObject private var voiceNotes = KeyboardVoiceNoteState.shared
+    @ObservedObject private var vocabulary = KeyboardVocabularyState.shared
     @State private var instanceID = String(UUID().uuidString.prefix(8))
     /// Observable state for the suggestion bar, owned by KeyboardViewController.
     /// WHY @ObservedObject (not @StateObject): The controller creates and owns SuggestionState,
@@ -90,8 +96,8 @@ struct KeyboardRootView: View {
     /// chain. We capture it here and inject it into KeyboardState via .onAppear.
     @Environment(\.openURL) private var openURL
 
-    /// Fixed toolbar height, matching `KeyboardViewController.toolbarHeight`.
-    private let toolbarHeight: CGFloat = 52
+    /// The toolbar band's height, read from its single definition in `ToolbarView`.
+    private let toolbarHeight = ToolbarView.toolbarHeight
 
     /// What this view presents.
     ///
@@ -173,7 +179,7 @@ struct KeyboardRootView: View {
         state.togglePanelPresentation()
     }
 
-    /// The 52 pt bar, in whichever of its two presentations the mode calls for.
+    /// The toolbar band, in whichever of its two presentations the mode calls for.
     ///
     /// The suggestion slots are only filled in `.keys`: every other presentation
     /// hides the key grid, so there is no word being typed to suggest for.
@@ -181,8 +187,17 @@ struct KeyboardRootView: View {
         ToolbarView(
             hasFullAccess: state.controller?.hasFullAccess ?? false,
             dictationStatus: state.dictationStatus,
+            // Only the visible owner may play the laughing eyes: iOS keeps hidden root
+            // views mounted, and one of them could otherwise use the celebration up.
+            dictationCelebrationID: state.activeControllerID == controllerID && state.isKeyboardVisible
+                ? state.dictationInsertedCount : 0,
             supportsDictation: KeyboardState.deviceSupportsDictation,
-            onMicTap: { state.startRecording() },
+            onMicTap: {
+                // Before the tap is handled, so the listening screen it opens, here or
+                // after the trip to the app, knows to play the mic's morph (lot 1.7).
+                ListeningMorph.noteMicTap()
+                state.startRecording()
+            },
             statusMessage: state.statusMessage,
             messageProbeRootViewID: instanceID,
             messageProbeControllerID: controllerID,
@@ -192,11 +207,20 @@ struct KeyboardRootView: View {
             suggestions: presentedMode == .keys ? suggestionState.suggestions : [],
             suggestionMode: presentedMode == .keys ? suggestionState.mode : .idle,
             onSuggestionTap: { index in handleSuggestionTap(index: index) },
-            // Undo survives opening the emoji picker (#266): browsing emoji is not
-            // typing, and the insertion is still the tail of the field. The panel
-            // presentation ignores these — its bar has no centre slot.
-            showsDictationUndo: state.dictationUndoAvailable,
+            // The « ↶ Annuler » control is no longer shown (retour 1 d'Alex, 30 nov.
+            // 2026): it took the ☰'s place after every dictation, sometimes over an
+            // empty field. The record behind it stays armed, because the vocabulary
+            // retouch (lot 1.11) reads it to spot a corrected dictated word.
+            showsDictationUndo: false,
             onDictationUndoTap: { state.performDictationUndo() },
+            // The pill follows the host's selection (lot 1.10). Only in `.keys`: the
+            // other presentations hide the grid, and the selection is not their subject.
+            vocabularyPill: presentedMode == .keys ? vocabulary.pill : nil,
+            onVocabularyAddTap: { vocabulary.addTapped() },
+            onVocabularyAddedTap: { vocabulary.addedTapped() },
+            onSelectionKeepTap: { vocabulary.keepTapped() },
+            onSelectionCorrectTap: { vocabulary.correctTapped() },
+            onSelectionCorrectedTap: { vocabulary.correctedTapped() },
             isPanelOpen: presentedMode == .panel,
             onPanelToggle: { togglePanel() },
             onSettingsTap: { leavePanel { state.openOuisprApp(intent: .settings) } },
@@ -205,6 +229,9 @@ struct KeyboardRootView: View {
             armedSmartMode: smartModes.armedMode,
             effectiveSmartMode: smartModes.effectiveMode,
             offersSmartModeHint: smartModes.offersHint,
+            // Only the visible owner's bar counts toward the hint's cap (lot 1.7).
+            onSmartModeHintDrawn: state.activeControllerID == controllerID && state.isKeyboardVisible
+                ? { smartModes.noteHintDrawn() } : nil,
             onSmartModeFanOpen: { smartModes.open() },
             onSmartModeFanDrag: { y in smartModes.track(y: y) },
             onSmartModeFanRelease: { smartModes.commit() },
@@ -216,7 +243,11 @@ struct KeyboardRootView: View {
             onMenuTap: { voiceNotes.openFromTap() },
             onMenuLongPress: { voiceNotes.menuLongPressRecognised() }
         )
-        .frame(height: toolbarHeight)
+        // In `.keys` the hosting view is the band above the grid, which the controller
+        // sizes to what iOS actually gave (`fitToolbarToBand`): the bar fills it so its
+        // controls stay centred. Everywhere else the bar keeps its declared height.
+        .frame(height: presentedMode == .keys ? nil : toolbarHeight)
+        .frame(maxHeight: presentedMode == .keys ? .infinity : nil)
     }
 
     /// What fills the keyboard area under the bar. `.keys` puts nothing here — the
@@ -299,7 +330,6 @@ struct KeyboardRootView: View {
                 RecordingOverlay(
                     dictationStatus: state.displayedDictationStatus,
                     waveformEnergy: state.waveformEnergy,
-                    elapsedSeconds: state.recordingElapsed,
                     waveformDriver: waveformDriver,
                     onCancel: { state.requestCancel() },
                     onStop: { state.requestStop() },
@@ -341,16 +371,22 @@ struct KeyboardRootView: View {
                 // ever highlighted, in six consecutive runs.
                 //
                 // A gesture that spans a mode change needs a view that survives one.
-                // Nothing else about the layout changes: the bar is still 52 pt in
+                // Nothing else about the layout changes: the bar keeps its height in
                 // every presentation, and the area below it is still measured by the
                 // same `GeometryReader`s — they now measure only the area, which is
                 // what they always wanted.
-                toolbar
+                // The emoji picker takes the whole area, the bar's band included: Apple's
+                // starts with its search field at the top edge (Alex, 1 Dec 2026). The
+                // fan's gesture never spans this change — the picker opens from the
+                // grid's emoji key — so the reason above does not apply to it.
+                if presentedMode != .emoji {
+                    toolbar
+                }
                 areaBelowToolbar
             }
         }
         // The fan's drag is measured against the whole keyboard area, not against the
-        // 52 pt bar it starts in: the finger travels from the mic down over rows that
+        // bar it starts in: the finger travels from the mic down over rows that
         // are somebody else's view (#79). Named here because this is the view that
         // spans both.
         .coordinateSpace(name: ToolbarView.fanCoordinateSpace)
@@ -587,6 +623,10 @@ struct KeyboardRootView: View {
             replacement: suggestion,
             addSpace: addSpace
         )
+        // The bar's emoji (« pizza » → 🍕) counts as a use, like one from the picker.
+        if suggestion.unicodeScalars.first?.properties.isEmojiPresentation == true {
+            RecentEmojis.add(suggestion)
+        }
 
         suggestionState.pendingUndo = nil
         suggestionState.clear()

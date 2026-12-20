@@ -80,8 +80,7 @@ struct FullAccessExplainerPage: View {
     }
 
     // The public repository. A compile-time constant, so the force unwrap cannot fail.
-    // swiftlint:disable:next force_unwrapping
-    static let sourceCodeURL = URL(string: "https://github.com/Naosou-3355/Ouispr")!
+    static let sourceCodeURL = URL(constant: "https://github.com/Naosou-3355/Ouispr")
 }
 
 // MARK: - A point
@@ -102,7 +101,7 @@ private struct ExplainerPoint: View {
         HStack(alignment: .top, spacing: 14) {
             Image(systemName: systemImage)
                 .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(Color.ouisprAccent)
+                .foregroundStyle(Color.ouisprAccentText)
                 .frame(width: 32, height: 32)
                 .background(Circle().fill(Color.ouisprAccent.opacity(0.12)))
                 .accessibilityHidden(true)
@@ -121,7 +120,7 @@ private struct ExplainerPoint: View {
             if showsLinkArrow {
                 Image(systemName: "arrow.up.right")
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Color.ouisprAccent)
+                    .foregroundStyle(Color.ouisprAccentText)
                     .padding(.top, 4)
                     .accessibilityHidden(true)
             }

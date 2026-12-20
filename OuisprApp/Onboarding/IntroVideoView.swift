@@ -49,7 +49,7 @@ struct IntroVideoView: View {
                 // The asset catalog picks the light or dark render by itself.
                 Image(scene.stillImageName)
                     .resizable()
-                    .aspectRatio(contentMode: .fit)
+                    .scaledToFit()
             }
             if let url = videoURL {
                 LoopingVideoPlayer(

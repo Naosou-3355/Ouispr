@@ -43,6 +43,17 @@ enum KeyTapSignposter {
         signposter.endInterval("touchDown", state)
     }
 
+    /// Begin a "keyHandled" interval: everything the bridge does for one key, from the
+    /// delegate call to the end of `didTriggerKey` (insert, autocorrect, capitalization,
+    /// the suggestion request). The per-key cost on device, read in Instruments.
+    static func beginKeyHandled() -> OSSignpostIntervalState {
+        signposter.beginInterval("keyHandled", id: signposter.makeSignpostID())
+    }
+
+    static func endKeyHandled(_ state: OSSignpostIntervalState) {
+        signposter.endInterval("keyHandled", state)
+    }
+
     /// Begin a touchUp interval. Returns state for endTouchUp.
     static func beginTouchUp() -> OSSignpostIntervalState {
         let id = signposter.makeSignpostID()

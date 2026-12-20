@@ -7,6 +7,46 @@ import XCTest
 /// the test.
 final class PolishGroundingTests: XCTestCase {
 
+    // MARK: - Vocabulary terms (lot 1.10)
+
+    private func vocabulary(_ term: String, _ variants: [String] = []) -> VocabularyEntry {
+        guard let entry = VocabularyEntry(term: term, variants: variants) else {
+            preconditionFailure("test entry should be valid: \(term)")
+        }
+        return entry
+    }
+
+    /// A stored term is grounded when the input says one of its variants; every other
+    /// ungrounded name is still caught.
+    func testAVocabularyTermIsGroundedWhenTheInputSaysAVariant() {
+        let input = sophieRaw + " et la cheffe aussi"
+        XCTAssertEqual(
+            PolishGrounding.ungroundedAnchors(
+                in: sophieOutput, input: input, languageCode: "fr",
+                groundedTerms: [vocabulary("Sophie", ["la cheffe"])]
+            ).map(\.text),
+            []
+        )
+        XCTAssertEqual(
+            PolishGrounding.ungroundedAnchors(
+                in: sophieOutput, input: input, languageCode: "fr", groundedTerms: [vocabulary("Ouispr")]
+            ).map(\.text),
+            ["Sophie"]
+        )
+    }
+
+    /// A stored term the input never says is not grounded by being stored: the polish
+    /// cannot introduce a name nobody spoke.
+    func testAVocabularyTermTheInputNeverSaysIsNotGrounded() {
+        XCTAssertEqual(
+            PolishGrounding.ungroundedAnchors(
+                in: sophieOutput, input: sophieRaw, languageCode: "fr",
+                groundedTerms: [vocabulary("Sophie"), vocabulary("Sophie", ["Sofia Loren"])]
+            ).map(\.text),
+            ["Sophie"]
+        )
+    }
+
     // MARK: - The measured failure
 
     /// MEASURED, `round1-notes-show-5runs.txt`, N2 run 5, recorded as a **success**.

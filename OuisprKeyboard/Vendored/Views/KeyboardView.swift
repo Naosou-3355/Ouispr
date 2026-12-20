@@ -214,6 +214,15 @@ final internal class GiellaKeyboardView: UIView,
         collectionView.register(KeyCell.self, forCellWithReuseIdentifier: reuseIdentifier)
         collectionView.isUserInteractionEnabled = false
         collectionView.isScrollEnabled = false
+        // The grid never scrolls, yet iOS 26+ draws its scroll edge effect along the top:
+        // a soft blur under the toolbar band that smears the first key row (lot 1.13).
+        // Same fix as the long-press popup (#884).
+        if #available(iOS 26.0, *) {
+            collectionView.topEdgeEffect.isHidden = true
+            collectionView.bottomEdgeEffect.isHidden = true
+            collectionView.leftEdgeEffect.isHidden = true
+            collectionView.rightEdgeEffect.isHidden = true
+        }
 
         addSubview(collectionView)
         collectionView.topAnchor.constraint(equalTo: topAnchor).enable()
@@ -367,6 +376,13 @@ final internal class GiellaKeyboardView: UIView,
         self.addSubview(overlay)
 
         applyOverlayConstraints(to: overlay, ghostKeyView: ghostKeyView)
+        // The bubble's head may only rise as far as the keyboard's own top edge: a
+        // third-party keyboard cannot draw above it, so on the top row the head was cut
+        // by about 23 pt (Alex's « z », 1.3 audit). Pinned to the key, not to the
+        // superview (#69): nothing here can ask the keyboard to grow.
+        overlay.topAnchor
+            .constraint(equalTo: ghostKeyView.topAnchor, constant: -overlayLift(for: ghostKeyView))
+            .enable(priority: .required)
         overlays[key.type] = overlay
 
         overlay.clipsToBounds = false
@@ -388,7 +404,7 @@ final internal class GiellaKeyboardView: UIView,
 
         if isEmojiKey {
             let config = UIImage.SymbolConfiguration(pointSize: 24, weight: .regular)
-            let imageView = UIImageView(image: UIImage(systemName: "face.smiling", withConfiguration: config))
+            let imageView = UIImageView(image: UIImage.lineSmiley(configuration: config))
             imageView.tintColor = theme.textColor
             imageView.contentMode = .center
             imageView.translatesAutoresizingMaskIntoConstraints = false
@@ -424,6 +440,16 @@ final internal class GiellaKeyboardView: UIView,
         // above bounds and iOS resolves the height constraint upward.
     }
 
+    /// How far a key's bubble rises above the key: its natural height (the letter and
+    /// its corners), or less where the keyboard's top edge is closer. On the top row the
+    /// head then overlaps the upper part of the key instead of being cut.
+    private func overlayLift(for ghostKeyView: GhostKeyView) -> CGFloat {
+        let natural = longpressKeySize().height + theme.popupCornerRadius * 3
+        guard let top = window?.rootViewController?.view else { return natural }
+        let room = ghostKeyView.convert(CGPoint.zero, to: top).y - 2
+        return max(theme.popupCornerRadius * 2, min(natural, room))
+    }
+
     func removeOverlay(forKey key: KeyDefinition) {
         ghostKeyView?.removeFromSuperview()
         ghostKeyView = nil
@@ -453,6 +479,29 @@ final internal class GiellaKeyboardView: UIView,
 
         guard let overlayContentView = self.overlays.first?.value.overlayContentView else {
             return
+        }
+
+        // Keep the accent bubble whole (retour 5 d'Alex, 30 nov. 2026, capture IMG_0585):
+        // on the top row it rose past the toolbar and iOS clipped it at the keyboard's
+        // edge, cutting « e é è ê ë » in half. A keyboard cannot draw above its own
+        // frame, so the bubble may cover the toolbar but stops 2 pt below the top; when
+        // it lacks room it slides down over its own key instead. A lower bound, not an
+        // equality: the equality removed in #69 squeezed the key grid.
+        if let overlay = overlays.first?.value {
+            overlay.topAnchor.constraint(
+                greaterThanOrEqualTo: topAnchor,
+                constant: -(ToolbarView.toolbarHeight - Self.longpressTopClearance)
+            ).enable(priority: .required)
+        }
+
+        // The popup grows inward from its key, so its letter sits over the key (1.4
+        // audit). Above the centring (750), below the screen-edge clamps (required).
+        if let overlay = overlays.first?.value, let ghost = ghostKeyView,
+           let controller = longpressController as? LongPressOverlayController, !shouldUseiPadLayout {
+            let edge = controller.growsLeftward
+                ? overlay.rightAnchor.constraint(equalTo: ghost.rightAnchor)
+                : overlay.leftAnchor.constraint(equalTo: ghost.leftAnchor)
+            edge.enable(priority: UILayoutPriority(760))
         }
 
         overlayContentView.subviews.forEach { $0.removeFromSuperview() }
@@ -487,6 +536,9 @@ final internal class GiellaKeyboardView: UIView,
         }
         contentView.layoutIfNeeded()
     }
+
+    /// Space kept between a long-press bubble and the top of the keyboard's frame.
+    private static let longpressTopClearance: CGFloat = 2
 
     func longpressDidCancel() {
         longpressController = nil
@@ -767,6 +819,15 @@ final internal class GiellaKeyboardView: UIView,
                                          key.type.triggersOnTouchDown) && !isSymbolsKey
 
                 if shouldSetActiveKey {
+                    // Two fingers landing in the same event (1.3 audit: 8 letters out of
+                    // 16 when two keys went down together): the first key is still
+                    // waiting for its touch-up, and replacing it would drop it. Type it
+                    // now, as the next key's touch-down does in `touchesBegan`.
+                    if let pending = activeKey, pending.indexPath != indexPath,
+                       pending.key.type.triggersOnTouchUp {
+                        delegate?.didTriggerKey(pending.key)
+                        activeKey = nil
+                    }
                     activeKey = ActiveKey(key: key, indexPath: indexPath)
                 }
             }
@@ -896,15 +957,22 @@ final internal class GiellaKeyboardView: UIView,
             currentlyLongpressedKey = key
             switch key.type {
             case let .input(string, _):
-                guard let longpressValues = longpressKeys(for: string),
+                guard var longpressValues = longpressKeys(for: string),
                     longpressGestureRecognizer.state == .began else {
                         break
                 }
+                // The letter at the popup's end nearest the finger (1.4 audit): a key in
+                // the right half opens its popup leftward, so its list is reversed.
+                let keyMidX = collectionView.cellForItem(at: indexPath)?.frame.midX ?? 0
+                let growsLeftward = !shouldUseiPadLayout && keyMidX > collectionView.bounds.midX
+                if growsLeftward { longpressValues.reverse() }
                 let longpressController = LongPressOverlayController(
                     key: key,
                     page: page,
                     theme: theme,
-                    longpressValues: longpressValues)
+                    longpressValues: longpressValues,
+                    baseIndex: shouldUseiPadLayout ? nil : (growsLeftward ? longpressValues.count - 1 : 0),
+                    growsLeftward: growsLeftward)
                 longpressController.delegate = self
 
                 self.longpressController = longpressController
@@ -1113,9 +1181,19 @@ final internal class GiellaKeyboardView: UIView,
     func collectionView(_: UICollectionView, layout _: UICollectionViewLayout, sizeForItemAt indexPath: IndexPath) -> CGSize {
         let key = currentPage[indexPath.section][indexPath.row]
 
-        let width = key.size.width * ((bounds.size.width - 1) / rowNumberOfUnits[indexPath.section])
+        let width = key.size.width * ((bounds.size.width - 1 - 2 * rowEdgeInset) / rowNumberOfUnits[indexPath.section])
         let height = bounds.size.height / CGFloat(currentPage.count)
         return CGSize(width: width, height: height)
+    }
+
+    /// Extra room at both ends of every row, so the outer keys sit Apple's distance from
+    /// the screen edge (1.3 audit: 3 pt against Apple's 6.7 at 440 pt and 6.5 at 375).
+    /// A touch there still reaches the end key: `clampedPoint` pulls it 4 pt in.
+    private var rowEdgeInset: CGFloat { shouldUseiPadLayout ? 0 : 3.5 }
+
+    func collectionView(_: UICollectionView, layout _: UICollectionViewLayout,
+                        insetForSectionAt _: Int) -> UIEdgeInsets {
+        UIEdgeInsets(top: 0, left: rowEdgeInset, bottom: 0, right: rowEdgeInset)
     }
 
     func collectionView(_: UICollectionView, layout _: UICollectionViewLayout,

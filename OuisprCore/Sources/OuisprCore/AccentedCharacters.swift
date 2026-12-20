@@ -17,16 +17,18 @@ public enum AccentedCharacters {
 
     /// Maps a base letter (lowercase) to its accented variants. Currently a union
     /// of French AZERTY accents and Spanish acute/n-tilde variants.
+    /// Apple's French keyboard's sets (1.3 audit: « a » and « e » had 5 choices, « o » 4,
+    /// no œ or æ), French first, Spanish acute kept. « s » keeps its single ß (#109).
     public static let mappings: [String: [String]] = [
-        "e": ["\u{00E9}", "\u{00E8}", "\u{00EA}", "\u{00EB}"],          // e acute, grave, circumflex, diaeresis
-        "a": ["\u{00E0}", "\u{00E2}", "\u{00E4}", "\u{00E1}"],          // a grave, circumflex, diaeresis, acute
-        "u": ["\u{00F9}", "\u{00FB}", "\u{00FC}", "\u{00FA}"],          // u grave, circumflex, diaeresis, acute
-        "i": ["\u{00EE}", "\u{00EF}", "\u{00ED}"],                      // i circumflex, diaeresis, acute
-        "o": ["\u{00F4}", "\u{00F6}", "\u{00F3}"],                      // o circumflex, diaeresis, acute
-        "c": ["\u{00E7}"],                                              // c cedilla
-        "y": ["\u{00FF}"],                                              // y diaeresis
-        "n": ["\u{00F1}"],                                              // n tilde
-        "s": ["\u{00DF}"]                                               // ß (German eszett, added with #109)
+        "e": ["\u{00E9}", "\u{00E8}", "\u{00EA}", "\u{00EB}", "\u{0119}", "\u{0117}", "\u{0113}"],  // é è ê ë ę ė ē
+        "a": ["\u{00E0}", "\u{00E2}", "\u{00E6}", "\u{00E1}", "\u{00E4}", "\u{00E3}", "\u{00E5}", "\u{0101}"],  // à â æ á ä ã å ā
+        "u": ["\u{00F9}", "\u{00FB}", "\u{00FC}", "\u{00FA}", "\u{016B}"],  // ù û ü ú ū
+        "i": ["\u{00EE}", "\u{00EF}", "\u{00EC}", "\u{00ED}", "\u{012F}", "\u{012B}"],  // î ï ì í į ī
+        "o": ["\u{00F4}", "\u{0153}", "\u{00F6}", "\u{00F2}", "\u{00F3}", "\u{00F5}", "\u{00F8}", "\u{014D}"],  // ô œ ö ò ó õ ø ō
+        "c": ["\u{00E7}", "\u{0107}", "\u{010D}"],  // ç ć č
+        "y": ["\u{00FF}"],  // ÿ
+        "n": ["\u{00F1}", "\u{0144}"],  // ñ ń
+        "s": ["\u{00DF}"]  // ß (German eszett, added with #109)
     ]
 
     /// Returns accented variants for a given key, or nil if no accents exist.

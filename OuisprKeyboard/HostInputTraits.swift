@@ -53,3 +53,56 @@ enum HostInputTraits {
         }
     }
 }
+
+/// The focused field's return key and bottom-row extras, as Apple's keyboard shows them
+/// (1.3 audit: in Safari, Apple's return key turns blue and a « . » key appears; ours
+/// stayed a grey ↵ with no « . »).
+///
+/// WHY a static read at build time: the key views are built once per layout, so the
+/// controller sets `current` before it builds, and rebuilds when the field's answer
+/// changes (`KeyboardViewController.reloadIfHostFieldChanged`).
+struct HostFieldKeys: Equatable {
+    enum Return: Equatable {
+        case standard, go, search, send, done, next
+
+        /// The glyph on the blue key; nil keeps the plain return arrow.
+        var symbolName: String? {
+            switch self {
+            case .standard: return nil
+            case .go, .next: return "arrow.right"
+            case .search: return "magnifyingglass"
+            case .send: return "arrow.up"
+            case .done: return "checkmark"
+            }
+        }
+    }
+
+    var returnKey: Return = .standard
+    var addsDot = false
+    var addsSlash = false
+
+    /// Read by the layouts and the return key while they are built. Main thread only.
+    static var current = HostFieldKeys()
+
+    static func read(_ proxy: UITextDocumentProxy) -> HostFieldKeys {
+        var keys = HostFieldKeys()
+        switch proxy.returnKeyType ?? .default {
+        case .go, .route, .join, .continue: keys.returnKey = .go
+        case .search, .google, .yahoo: keys.returnKey = .search
+        case .send: keys.returnKey = .send
+        case .done: keys.returnKey = .done
+        case .next: keys.returnKey = .next
+        default: keys.returnKey = .standard
+        }
+        switch proxy.keyboardType ?? .default {
+        case .URL:
+            keys.addsDot = true
+            keys.addsSlash = true
+        case .webSearch:
+            keys.addsDot = true
+        default:
+            break
+        }
+        return keys
+    }
+}

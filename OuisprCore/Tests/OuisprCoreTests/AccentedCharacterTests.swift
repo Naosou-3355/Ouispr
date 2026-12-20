@@ -7,24 +7,24 @@ final class AccentedCharacterTests: XCTestCase {
     func testEMapsToFourAccentedVariants() {
         let accents = AccentedCharacters.accents(for: "e")
         XCTAssertNotNil(accents)
-        // e with acute, grave, circumflex, diaeresis
-        XCTAssertEqual(accents?.count, 4)
-        XCTAssertEqual(accents, ["\u{00E9}", "\u{00E8}", "\u{00EA}", "\u{00EB}"])
+        // Apple's French set: é è ê ë first, then ę ė ē.
+        XCTAssertEqual(accents?.count, 7)
+        XCTAssertEqual(accents?.prefix(4), ["\u{00E9}", "\u{00E8}", "\u{00EA}", "\u{00EB}"])
     }
 
     func testAMapsToFourAccentedVariants() {
         // Includes Spanish á (added in #82/#83 alongside Spanish support).
         let accents = AccentedCharacters.accents(for: "a")
         XCTAssertNotNil(accents)
-        XCTAssertEqual(accents?.count, 4)
-        XCTAssertEqual(accents, ["\u{00E0}", "\u{00E2}", "\u{00E4}", "\u{00E1}"])
+        XCTAssertEqual(accents?.count, 8)
+        XCTAssertEqual(accents?.prefix(3), ["\u{00E0}", "\u{00E2}", "\u{00E6}"])
+        XCTAssertTrue(accents?.contains("\u{00E1}") ?? false)
     }
 
     func testCMapsTo1Variant() {
         let accents = AccentedCharacters.accents(for: "c")
         XCTAssertNotNil(accents)
-        XCTAssertEqual(accents?.count, 1)
-        XCTAssertEqual(accents, ["\u{00E7}"])
+        XCTAssertEqual(accents?.first, "\u{00E7}")
     }
 
     func testZHasNoAccentedVariants() {
@@ -42,24 +42,24 @@ final class AccentedCharacterTests: XCTestCase {
         // Includes Spanish ú (added in #82/#83).
         let accents = AccentedCharacters.accents(for: "u")
         XCTAssertNotNil(accents)
-        XCTAssertEqual(accents?.count, 4)
-        XCTAssertEqual(accents, ["\u{00F9}", "\u{00FB}", "\u{00FC}", "\u{00FA}"])
+        XCTAssertEqual(accents?.prefix(4), ["\u{00F9}", "\u{00FB}", "\u{00FC}", "\u{00FA}"])
     }
 
     func testIMapsToThreeVariants() {
         // Includes Spanish í (added in #82/#83).
         let accents = AccentedCharacters.accents(for: "i")
         XCTAssertNotNil(accents)
-        XCTAssertEqual(accents?.count, 3)
-        XCTAssertEqual(accents, ["\u{00EE}", "\u{00EF}", "\u{00ED}"])
+        XCTAssertEqual(accents?.prefix(2), ["\u{00EE}", "\u{00EF}"])
+        XCTAssertTrue(accents?.contains("\u{00ED}") ?? false)
     }
 
     func testOMapsToThreeVariants() {
         // Includes Spanish ó (added in #82/#83).
         let accents = AccentedCharacters.accents(for: "o")
         XCTAssertNotNil(accents)
-        XCTAssertEqual(accents?.count, 3)
-        XCTAssertEqual(accents, ["\u{00F4}", "\u{00F6}", "\u{00F3}"])
+        // ô then œ, as on Apple's French keyboard; Spanish ó kept.
+        XCTAssertEqual(accents?.prefix(2), ["\u{00F4}", "\u{0153}"])
+        XCTAssertTrue(accents?.contains("\u{00F3}") ?? false)
     }
 
     func testYMapsTo1Variant() {
@@ -71,7 +71,7 @@ final class AccentedCharacterTests: XCTestCase {
     func testNMapsTo1Variant() {
         let accents = AccentedCharacters.accents(for: "n")
         XCTAssertNotNil(accents)
-        XCTAssertEqual(accents, ["\u{00F1}"])
+        XCTAssertEqual(accents?.first, "\u{00F1}")
     }
 
     func testSMapsToEszettForGerman() {
