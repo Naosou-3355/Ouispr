@@ -104,6 +104,11 @@ public enum LogEvent: Sendable {
     case audioInputMuted(context: String, muted: Bool)
     /// `setInputMuted` threw. On a start this fails the dictation rather than record silence.
     case audioInputMuteFailed(context: String, muted: Bool, error: String)
+    /// The session's category options changed so other apps' audio (music, podcasts) is
+    /// lowered while the user speaks and back to its own volume once listening ends.
+    case otherAudioDucking(context: String, ducking: Bool)
+    /// Changing the ducking threw. The dictation carries on: only the music's volume is off.
+    case otherAudioDuckingFailed(context: String, ducking: Bool, error: String)
 
     // MARK: Transcription
     case transcriptionStarted(modelName: String)
@@ -754,6 +759,7 @@ public enum LogEvent: Sendable {
              .coldStartDarwinFallback, .coldStartStranded, .modelPrewarmTimeout,
              .audioInterruptionBegan, .audioMediaServicesLost, .audioMediaServicesReset,
              .modelDownloadStalled, .audioHapticsAllowanceFailed, .audioInputMuteFailed,
+             .otherAudioDuckingFailed,
              .modelDownloadSizeMismatch, .modelDownloadRangeRejected,
              .modelDownloadOffline, .modelDownloadBackgroundTaskSilent:
             return .warning
@@ -794,6 +800,7 @@ public enum LogEvent: Sendable {
              .waveformEnergyTransition, .overlayBodyEvaluated, .overlayRecreated,
              .audioInterruptionEnded, .audioRouteChanged,
              .warmStateReleased, .idleReleaseArmed, .warmStateRestored, .audioHapticsAllowance, .audioInputMuted,
+             .otherAudioDucking,
              .userDictionaryEvicted, .userDictionaryReset, .userDictionaryMigrated,
              .userDictionaryStaleDiscarded, .userDictionaryPruned:
             return .info
@@ -908,6 +915,10 @@ public enum LogEvent: Sendable {
             return "context=\(context) muted=\(muted)"
         case .audioInputMuteFailed(let context, let muted, let error):
             return "context=\(context) muted=\(muted) error=\(error)"
+        case .otherAudioDucking(let context, let ducking):
+            return "context=\(context) ducking=\(ducking)"
+        case .otherAudioDuckingFailed(let context, let ducking, let error):
+            return "context=\(context) ducking=\(ducking) error=\(error)"
 
         // Transcription
         case .transcriptionStarted(let modelName):
@@ -1264,7 +1275,7 @@ extension LogEvent {
              .audioSessionActivationFailed, .audioInterruptionBegan, .audioInterruptionEnded, .audioRouteChanged,
              .audioMediaServicesLost, .audioMediaServicesReset, .warmStateReleased, .warmStateRestored,
              .idleReleaseArmed, .audioHapticsAllowance, .audioHapticsAllowanceFailed,
-             .audioInputMuted, .audioInputMuteFailed:
+             .audioInputMuted, .audioInputMuteFailed, .otherAudioDucking, .otherAudioDuckingFailed:
             return .audio
         case .transcriptionStarted, .transcriptionCompleted, .driftRetrySpanReplaced, .transcriptionFailed,
              .recordingTooShort, .transcriptionPerformance:
@@ -1361,6 +1372,8 @@ extension LogEvent {
         case .audioHapticsAllowanceFailed: return "audioHapticsAllowanceFailed"
         case .audioInputMuted: return "audioInputMuted"
         case .audioInputMuteFailed: return "audioInputMuteFailed"
+        case .otherAudioDucking: return "otherAudioDucking"
+        case .otherAudioDuckingFailed: return "otherAudioDuckingFailed"
         case .transcriptionStarted: return "transcriptionStarted"
         case .transcriptionCompleted: return "transcriptionCompleted"
         case .driftRetrySpanReplaced: return "driftRetrySpanReplaced"
