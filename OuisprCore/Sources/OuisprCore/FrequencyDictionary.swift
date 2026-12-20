@@ -1,6 +1,7 @@
 // OuisprCore/Sources/OuisprCore/FrequencyDictionary.swift
 // Loads word frequency counts from JSON and provides count-based lookup.
 import Foundation
+import os
 
 /// A dictionary that maps words to frequency counts (higher count = more common).
 ///
@@ -42,17 +43,17 @@ public struct FrequencyDictionary {
                 counts = decoded
             }
         } catch {
-            print("[FrequencyDictionary] Failed to decode frequency data: \(error)")
+            OuisprLogger.keyboard.error("FrequencyDictionary: failed to decode frequency data: \(String(describing: error), privacy: .public)")
             counts = [:]
         }
     }
 
     /// Loads frequency data for the given language from a JSON file in the specified bundle.
     /// Looks for `{language}_frequency.json` (e.g., `fr_frequency.json`).
-    /// If the file is missing, prints a warning and leaves counts empty.
+    /// If the file is missing, logs an error and leaves counts empty.
     public mutating func load(language: String, bundle: Bundle = .main) {
         guard let url = bundle.url(forResource: "\(language)_frequency", withExtension: "json") else {
-            print("[FrequencyDictionary] Missing \(language)_frequency.json in bundle")
+            OuisprLogger.keyboard.error("FrequencyDictionary: missing \(language, privacy: .public)_frequency.json in bundle")
             counts = [:]
             return
         }
@@ -60,7 +61,7 @@ public struct FrequencyDictionary {
             let data = try Data(contentsOf: url)
             load(from: data)
         } catch {
-            print("[FrequencyDictionary] Failed to read \(language)_frequency.json: \(error)")
+            OuisprLogger.keyboard.error("FrequencyDictionary: failed to read \(language, privacy: .public)_frequency.json: \(String(describing: error), privacy: .public)")
             counts = [:]
         }
     }

@@ -25,9 +25,31 @@ class TextPredictionEngine {
     static let shared = TextPredictionEngine()
 
     private let textChecker = UITextChecker()
-    private var frequencyDict = FrequencyDictionary()
     private let aospTrieEngine = AOSPTrieEngine()
-    private var language: String = "fr"
+
+    /// Guards `storedFrequencyDict` and `storedLanguage`. WHY: both are written on the
+    /// main thread (`setLanguage`) and read on the suggestion queue; a Swift
+    /// `Dictionary` or `String` mutated while another thread reads it is a data race.
+    /// Readers copy the value out under the lock (copy-on-write: a retain, no copy).
+    private let stateLock = NSLock()
+    private var storedFrequencyDict = FrequencyDictionary()
+    private var storedLanguage: String = "fr"
+
+    private var frequencyDict: FrequencyDictionary {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return storedFrequencyDict
+    }
+
+    private var language: String {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return storedLanguage
+    }
+
+    /// The language and layout the dictionaries were last loaded for. The proximity
+    /// costs depend on the layout, so a layout change alone also reloads.
+    private var loadedFor: (language: String, layout: LayoutType)?
 
     /// The active language's data profile, or nil if `language` is not a registered
     /// `SupportedLanguage`. Used to gate language-specific pipeline stages by
@@ -35,6 +57,9 @@ class TextPredictionEngine {
     private var profile: LanguageProfile? {
         SupportedLanguage(rawValue: language)?.profile
     }
+
+    /// The active language's code (« fr »), empty when it has no profile.
+    var languageCode: String { profile?.code ?? "" }
 
     /// Whether this process has already reported that the prune was done in an
     /// earlier session. See `reportPruneAlreadyDone()`.
@@ -46,8 +71,15 @@ class TextPredictionEngine {
     private var supplementaryLexicon = SupplementaryLexicon.empty
     private let lexiconLock = NSLock()
 
+    /// The user's vocabulary terms (lot 1.10), as a second lexicon and as completions.
+    /// Same lock and same threads as the contacts lexicon above. Consulted after it:
+    /// a contact's text replacement is a stronger, older instruction than a term.
+    private var vocabularyLexicon = SupplementaryLexicon.empty
+    private var vocabularyTerms: [String] = []
+
     private init() {
-        loadDictionaries(for: language)
+        loadedFor = ("fr", LayoutType.active)
+        loadDictionaries(for: "fr")
     }
 
     /// Updates the active language for completions and spell-checking.
@@ -56,8 +88,18 @@ class TextPredictionEngine {
     /// WHY reload on language change:
     /// We only keep one language's frequency data in memory at a time
     /// to stay within the keyboard extension's ~50MB memory budget.
+    ///
+    /// WHY the early return: `viewWillAppear` calls this on every appearance. Reloading
+    /// an unchanged language decoded the frequency JSON on the main thread (27 ms on a
+    /// Mac for fr, more on an iPhone) during the keyboard's entry animation, and tore
+    /// down the mmap'd trie under any query still running.
     func setLanguage(_ lang: String) {
-        language = lang
+        let layout = LayoutType.active
+        if let loaded = loadedFor, loaded.language == lang, loaded.layout == layout { return }
+        loadedFor = (lang, layout)
+        stateLock.lock()
+        storedLanguage = lang
+        stateLock.unlock()
         loadDictionaries(for: lang)
     }
 
@@ -68,12 +110,27 @@ class TextPredictionEngine {
         lexiconLock.unlock()
     }
 
-    /// The lexicon's verdict on `word`, or nil when the lexicon does not know it.
+    /// Replaces the vocabulary terms (lot 1.10): a term is never autocorrected, takes
+    /// its stored casing when typed in lowercase (unless the dictionary knows it, as
+    /// for a contact), and is offered as a completion.
+    func setVocabularyTerms(_ terms: [String]) {
+        let lexicon = SupplementaryLexicon(entries: terms.map { (userInput: $0, documentText: $0) })
+        lexiconLock.lock()
+        vocabularyLexicon = lexicon
+        vocabularyTerms = terms
+        lexiconLock.unlock()
+    }
+
+    /// The lexicons' verdict on `word`, or nil when neither knows it. Contacts and
+    /// text replacements first, then the vocabulary.
     func lexiconDecision(for word: String) -> SupplementaryLexicon.Decision? {
         lexiconLock.lock()
         let lexicon = supplementaryLexicon
+        let vocabulary = vocabularyLexicon
         lexiconLock.unlock()
-        return lexicon.decision(for: word, isDictionaryWord: aospTrieEngine.wordExists(word.lowercased()))
+        let isDictionaryWord = { self.aospTrieEngine.wordExists(word.lowercased()) }
+        return lexicon.decision(for: word, isDictionaryWord: isDictionaryWord())
+            ?? vocabulary.decision(for: word, isDictionaryWord: isDictionaryWord())
     }
 
     /// Turns a lexicon verdict into a `spellCheck` result: nil keeps the word.
@@ -105,7 +162,11 @@ class TextPredictionEngine {
         if !available.contains(where: { $0.hasPrefix(lang) }) {
             print("[TextPredictionEngine] Warning: '\(lang)' not in available languages: \(available)")
         }
-        frequencyDict.load(language: lang)
+        var dictionary = FrequencyDictionary()
+        dictionary.load(language: lang)
+        stateLock.lock()
+        storedFrequencyDict = dictionary
+        stateLock.unlock()
         aospTrieEngine.load(language: lang) { [weak self] _ in
             // The user dictionary's one-shot prune (#287). This is the first
             // moment in a cold session at which anything can ask the dictionary a
@@ -196,6 +257,32 @@ class TextPredictionEngine {
         aospTrieEngine.isReady && !aospTrieEngine.knowsWord(word)
     }
 
+    /// Whether `word` is ordinary text, for the vocabulary's dictionary questions in
+    /// the keyboard (lot 1.11): the fuzzy pass of an in-keyboard dictation and the
+    /// silent-learning filter. Known as written or in lowercase, to the active
+    /// language's trie, to the system checker the completions already use, or learned
+    /// by the keyboard. Nothing new is loaded: both dictionaries are the ones already
+    /// mounted for typing.
+    ///
+    /// Only the active language, unlike OuisprApp's dictionary (active language and
+    /// English, `DictationKnownWords`): an English word dictated under a French
+    /// keyboard is unknown here. Off the main thread the answer is "known", which
+    /// leaves the word alone.
+    func isKnownWord(_ word: String) -> Bool {
+        guard Thread.isMainThread else { return true }
+        if UserDictionary.shared.isLearned(word) { return true }
+        let checkerLanguage = UITextChecker.availableLanguages.first { $0.hasPrefix(language) } ?? language
+        for candidate in Set([word, word.lowercased()]) {
+            if aospTrieEngine.isReady, aospTrieEngine.knowsWord(candidate) { return true }
+            let range = NSRange(location: 0, length: (candidate as NSString).length)
+            let misspelled = textChecker.rangeOfMisspelledWord(
+                in: candidate, range: range, startingAt: 0, wrap: false, language: checkerLanguage
+            )
+            if misspelled.location == NSNotFound { return true }
+        }
+        return false
+    }
+
     /// Returns up to 3 word completions for a partial word, ranked by frequency.
     ///
     /// HOW IT WORKS:
@@ -229,11 +316,18 @@ class TextPredictionEngine {
         ) ?? []
 
         let ranked = frequencyDict.sortedMostCommonFirst(completions)
-        return LearnedWordCompletions.merge(
+        // Unclipped, so the vocabulary merge below can cap after deduplicating.
+        let withLearned = LearnedWordCompletions.merge(
             typedPrefix: partialWord,
             learnedWords: UserDictionary.shared.learnedWordsByLastUsed,
-            systemCompletions: ranked
+            systemCompletions: ranked,
+            limit: Int.max
         )
+        lexiconLock.lock()
+        let terms = vocabularyTerms
+        lexiconLock.unlock()
+        // A term the user wrote down outranks one the keyboard learned (lot 1.10).
+        return VocabularyCompletions.merge(typedPrefix: partialWord, terms: terms, completions: withLearned)
     }
 
     /// Returns the best correction and alternatives for a misspelled word.
@@ -344,6 +438,9 @@ class TextPredictionEngine {
         // This prevents aggressive corrections like "fais" → "vais".
         // Runs AFTER accent expansion so "tres" → "très" still works.
         if aospTrieEngine.wordExists(wordToCheck) {
+            if !aospTrieEngine.wordIsTrusted(wordToCheck) {
+                return weakWordCorrection(word, wordToCheck: wordToCheck, isAtSentenceStart: isAtSentenceStart)
+            }
             #if DEBUG
             AutocorrectDebugLog.autocorrectSkipped(word: word, reason: "already-valid")
             #endif
@@ -447,6 +544,17 @@ class TextPredictionEngine {
             #endif
         }
 
+        // Pass 4b: a slip inside a frequent contraction typed without its apostrophe
+        // ("cetzit" → « c'était »), which the exact contraction pass above misses.
+        if let fuzzy = fuzzyContraction(word, wordToCheck: wordToCheck, apostrophePrefix: apostrophePrefix) {
+            #if DEBUG
+            AutocorrectDebugLog.autocorrectDecision(
+                original: word, corrected: fuzzy, branch: "fuzzy-contraction", prevWord: nil
+            )
+            #endif
+            return (fuzzy, [])
+        }
+
         // Pass 5: trie spell check (proximity-weighted, accent-aware)
         let trieResult = aospTrieEngine.spellCheck(word)
         #if DEBUG
@@ -467,6 +575,47 @@ class TextPredictionEngine {
         }
         #endif
         return trieResult
+    }
+
+    /// See `FuzzyContraction`. French only: its list of forms is French.
+    private func fuzzyContraction(_ word: String, wordToCheck: String, apostrophePrefix: String?) -> String? {
+        guard apostrophePrefix == nil, let profile, profile.code == "fr" else { return nil }
+        return FuzzyContraction.candidate(
+            for: word,
+            prefixes: profile.contractionPrefixes,
+            forms: FuzzyContraction.frenchForms,
+            wholeWordScore: aospTrieEngine.scoredCorrection(wordToCheck)?.score,
+            scoredCorrection: { self.aospTrieEngine.scoredCorrection($0) }
+        )
+    }
+
+    /// A word the dictionary knows but flags weak (its long tail of rarer words): kept
+    /// when the trie scorer still ranks it first, replaced when a neighbour wins.
+    ///
+    /// WHY not trusted like the others: measured on tools/typing-bench, trusting the
+    /// 59,000 added words as typed lets typos of common words land on them and stay
+    /// ("already-valid"); running them through the scorer keeps every gain of the
+    /// larger vocabulary without that cost. Only the scorer runs here: the split and
+    /// contraction passes are for non-words.
+    private func weakWordCorrection(
+        _ word: String, wordToCheck: String, isAtSentenceStart: Bool
+    ) -> (correction: String, alternatives: [String])? {
+        if ProperNounGuard.isLikelyProperNoun(word: word, isAtSentenceStart: isAtSentenceStart) {
+            return nil
+        }
+        guard let result = aospTrieEngine.spellCheck(word),
+              result.correction.lowercased() != word.lowercased() else {
+            #if DEBUG
+            AutocorrectDebugLog.autocorrectSkipped(word: word, reason: "weak-word-kept")
+            #endif
+            return nil
+        }
+        #if DEBUG
+        AutocorrectDebugLog.autocorrectDecision(
+            original: word, corrected: result.correction, branch: "weak-word", prevWord: nil
+        )
+        #endif
+        return result
     }
 
     /// Predict next words based on context (1-2 previous words).
@@ -495,7 +644,9 @@ class TextPredictionEngine {
     func spellCheck(
         _ word: String,
         previousWord: String?,
-        isAtSentenceStart: Bool = true
+        isAtSentenceStart: Bool = true,
+        beforePrevious: String? = nil,
+        committedByPunctuation: Bool = false
     ) -> (correction: String, alternatives: [String])? {
         // Lexicon verdicts (#873) return before the bigram rerank, which could
         // otherwise swap a replacement phrase or a kept name for a neighbour.
@@ -518,6 +669,23 @@ class TextPredictionEngine {
             #endif
             return override
         }
+
+        // A real word that is wrong after this one (« elle ses » → « elle s'est »).
+        if let profile, let contextual = ContextOverride.correction(
+            for: word, after: previousWord, beforePrevious: beforePrevious,
+            atSentenceStart: isAtSentenceStart, committedByPunctuation: committedByPunctuation,
+            languageCode: profile.code, isWord: { [aospTrieEngine] in aospTrieEngine.wordExists($0) }) {
+            #if DEBUG
+            AutocorrectDebugLog.autocorrectDecision(
+                original: word, corrected: contextual, branch: "context-override", prevWord: previousWord
+            )
+            #endif
+            return (contextual, [])
+        }
+
+        // Past the context table, a one-letter word is left as typed, as on Apple's
+        // keyboard (1.3 audit: « é » then space became « à »).
+        guard word.count >= 2 else { return nil }
 
         let result = spellCheck(word, isAtSentenceStart: isAtSentenceStart)
 

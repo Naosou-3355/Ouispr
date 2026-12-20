@@ -10,7 +10,7 @@ import OuisprCore
 /// transcribing shimmer, success flash) that give the user clear feedback
 /// about the dictation lifecycle. The inline micIcon only had basic color changes.
 ///
-/// The bar has two presentations (#241) and keeps its 52 pt in both, so opening
+/// The bar has two presentations (#241) and keeps its height in both, so opening
 /// the panel is a content swap and not a resize. In an area that has produced four
 /// layout regressions (#166 and family), that property matters more than anything
 /// else in the design:
@@ -28,6 +28,8 @@ import OuisprCore
 struct ToolbarView: View {
     let hasFullAccess: Bool
     let dictationStatus: DictationStatus
+    /// `KeyboardState.dictationInsertedCount`: the mic smiles once for each new value.
+    var dictationCelebrationID = 0
 
     /// Whether this device can dictate from the keyboard at all (#635). False on a
     /// pre-A14 chip: the mic is drawn disabled and the centre slot says why. Defaulted
@@ -72,6 +74,26 @@ struct ToolbarView: View {
     /// Removes the last dictation insertion. Re-checks the field before deleting.
     var onDictationUndoTap: (() -> Void)?
 
+    /// The « Ajouter au vocabulaire » pill for the host's selection, or nil (lot 1.10).
+    var vocabularyPill: ToolbarCentreSlot.VocabularyPill?
+
+    /// « Ajouter au vocabulaire + » was tapped.
+    var onVocabularyAddTap: (() -> Void)?
+
+    /// « Ajouté ✓ » was tapped: undo the add.
+    var onVocabularyAddedTap: (() -> Void)?
+
+    /// The correction strip's « mot »: keep the word (lot 1.0).
+    var onSelectionKeepTap: (() -> Void)?
+
+    /// The correction strip's bold correction: replace the word.
+    var onSelectionCorrectTap: (() -> Void)?
+
+    /// « ↺ mot » after a correction: put the word back.
+    var onSelectionCorrectedTap: (() -> Void)?
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     /// Whether the hamburger panel currently fills the keyboard area (#241).
     /// Drives which of the two presentations above the bar renders.
     var isPanelOpen: Bool = false
@@ -110,6 +132,9 @@ struct ToolbarView: View {
     /// Whether the "long-press for Smart Modes" hint is still worth showing. The
     /// policy is `SmartModeDiscovery`'s; this is only the answer.
     var offersSmartModeHint: Bool = false
+    /// Called when this bar draws the discovery hint, for its display cap (lot 1.7). Nil
+    /// for a bar that is not the visible owner's, which must not count.
+    var onSmartModeHintDrawn: (() -> Void)?
 
     /// Opens the long-press fan. Returns whether it opened — a refusal (a dictation
     /// in flight, nothing pinned) leaves the gesture inert rather than arming on a
@@ -163,7 +188,7 @@ struct ToolbarView: View {
 
     /// Coordinate space the fan gesture reports in. Declared here and named by
     /// `KeyboardRootView`, which owns the view it is attached to: the drag has to be
-    /// measured against the whole keyboard area, not against the 52 pt bar the
+    /// measured against the whole keyboard area, not against the bar the
     /// gesture starts in.
     static let fanCoordinateSpace = "ouisprKeyboardArea"
 
@@ -209,6 +234,7 @@ struct ToolbarView: View {
     /// Drives the discovery hint's float: 0 at rest, 3 at the far end of the breath.
     /// One value for the offset and the opacity, so the two cannot drift apart.
     @State private var hintDrift: CGFloat = 0
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         // WHY ZStack: ensures the banner text is centered horizontally across the
@@ -223,22 +249,77 @@ struct ToolbarView: View {
                 dictationBar
             }
         }
-        .padding(.horizontal, 12)
-        // Push content down so the mic ring/glow doesn't get clipped by the
-        // iOS keyboard container's native top border (~2pt separator).
-        .padding(.top, 4)
-        // WHY 52pt: The AnimatedMicButton pill (36pt tall) has ring/glow effects
-        // extending to 46pt. With 4pt top padding, 52pt total provides enough
-        // breathing room above and below the pill without clipping.
-        .frame(height: Self.toolbarHeight)
+        .toolbarBandLayout()
+        .frame(minHeight: Self.toolbarHeight, maxHeight: .infinity)
     }
 
-    /// The bar's height, in both presentations. Named rather than inlined because the
-    /// fan gesture subtracts it to turn a root-space drag into a fan-space one, and a
-    /// second literal 52 would be a silent one-notch offset on every row boundary.
-    /// `KeyboardRootView` and `KeyboardViewController` hold their own copies for
-    /// their own layout; this one belongs to the bar itself.
-    static let toolbarHeight: CGFloat = 52
+    // MARK: - Band geometry (Alex, 4 Dec 2026: ☰ between « a » and « z », mic between « o » and « p »)
+
+    /// The bar's side inset, so the end controls' centres sit over the gap between the
+    /// top row's first two keys and its last two (Alex, 4 Dec 2026; was over the first
+    /// and last keys, 3 pt in). Every layout's top row is ten equal cells, so that gap is
+    /// one cell in from the row's edge inset; the end slots are `micPillWidth` wide. Both
+    /// glyphs are symmetric about their centre, so mirrored centres give mirrored ink.
+    /// Measured at 402 pt: the A|Z gap at 43.0 pt, which this gives exactly.
+    static func sideInset(forWidth width: CGFloat) -> CGFloat {
+        gridRowEdgeInset + (width - 2 * gridRowEdgeInset) / 10 - micPillWidth / 2
+    }
+
+    /// The key rows' own side margin on a phone: `KeyboardView.rowEdgeInset` (3.5 pt),
+    /// mirrored here because that one is private to the vendored grid. Keep in sync.
+    static let gridRowEdgeInset: CGFloat = 3.5
+
+    /// The key grid's own margin above the top row's keys (measured 5.7 pt).
+    static let gridTopInset: CGFloat = 5.7
+
+    /// The height of the controls' row, their 44 pt touch frames.
+    static let controlRowHeight: CGFloat = 44
+
+    /// Where the controls' centre goes in a bar of `height`: the middle of the band the
+    /// eye sees, from the glass's top edge to the top of the keys (Alex, 4 Dec 2026:
+    /// centred). Never so high that a glyph would leave the bar's top edge.
+    ///
+    /// No strip term since 4 Dec 2026: the « 17 pt of system glass » measured on 1 Dec was
+    /// the Apple keyboard's extra height, which iOS keeps after a keyboard switch, not
+    /// glass of its own. With the bar at 47 pt the band is ours from the first opening.
+    static func controlCentreY(inBarOfHeight height: CGFloat) -> CGFloat {
+        max(InkBarsMicButton.glyphSide / 2, (height + gridTopInset) / 2)
+    }
+
+    /// The bar's height, in both presentations, and the only copy of it: the
+    /// controller's height sum, the root view's layout, the listening screen's and the
+    /// voice note reader's top rows and the fan's drag offset all read this one, so
+    /// they cannot drift apart.
+    ///
+    /// History. Lot 1.11 set 48, which put Ouispr's top edge on Apple's in the 6.9" simulator
+    /// (609 pt for both, iOS 27.2). On Alex's 6.9" iPhone (lot 1.13, 29 Nov 2026, the
+    /// same Messages screen with each keyboard) Ouispr's top edge still stood 12 to 15 pt
+    /// above Apple's, the key rows level: the simulator has no Apple Intelligence, so its
+    /// Apple keyboard shows the 44 pt suggestion bar where the iPhone shows the thinner
+    /// « Écrire avec Siri » band. 36 takes the lower bound of that gap off, so the edge
+    /// never goes below Apple's; in the simulator Ouispr's edge now sits 12 pt under it.
+    ///
+    /// The controls keep their 44 pt frames, but a touch only reaches them inside this
+    /// band: above it is the host app, below it the key grid, which lies over the bar.
+    /// Their tappable height is the bar's (30 pt, and 56 pt wide), under Apple's 44 pt:
+    /// the price of Apple's top edge, which Apple's own band pays too.
+    ///
+    /// 30 on iOS 26+ since 1 Dec 2026 (was 36). Measured that day: iOS draws 17 pt of
+    /// glass *above* the keyboard's own view (`systemStripAbove`), so the glass does not
+    /// start at the top of our view as this comment used to say. Apple's band, edge to keys, is 52 pt on
+    /// Alex's iPhone, 0.94 of a row's pitch; Ouispr's was 58 (17 of system glass + 36 +
+    /// 5.7 of grid margin). 17 + 30 + 5.7 = 52.7. Without the glass (before iOS 26) the
+    /// bar carries the whole band itself: 47.
+    ///
+    /// 47 on iOS 26+ too since 4 Dec 2026 (was 30; Alex's go). Alex's video that day: at
+    /// first opening iOS gives the keyboard exactly its declared height, so with 30 the
+    /// band was 17 pt short; after a switch to Apple's keyboard and back, iOS kept Apple's
+    /// taller height and the band looked right. 30 + 17 = 47 makes the first opening look
+    /// like the return. Dictus declared 52.
+    ///
+    /// Changing it changes the declared total (`computeKeyboardHeight` adds it to
+    /// the grid) — a value, not when or how the height is declared (#166).
+    static let toolbarHeight: CGFloat = 47
 
     // MARK: - Presentations
 
@@ -269,6 +350,12 @@ struct ToolbarView: View {
         HStack {
             if !centreSlot.evictsHamburger {
                 hamburgerButton
+            } else {
+                // The side inset is negative on a phone (the end slots overhang the
+                // edge so their glyphs land over « a » and « p »). Without the ☰, the
+                // centre content would start past the screen edge: this keeps it
+                // about 6 pt in (1.3 check, captures 04 and 06).
+                Color.clear.frame(width: Self.evictedLeadingGuard)
             }
 
             centreSlotContent
@@ -281,6 +368,15 @@ struct ToolbarView: View {
                 disabledMic
             }
         }
+        .onAppear(perform: reportHintIfDrawn)
+        .onChange(of: centreSlot == .discoveryHint) { _, _ in reportHintIfDrawn() }
+        .onChange(of: onSmartModeHintDrawn == nil) { _, _ in reportHintIfDrawn() }
+    }
+
+    /// Tells the keyboard the hint is on screen, for its display cap (lot 1.7).
+    private func reportHintIfDrawn() {
+        guard centreSlot == .discoveryHint else { return }
+        onSmartModeHintDrawn?()
     }
 
     /// The one occupant of the centre slot, resolved by the priority table in
@@ -292,6 +388,7 @@ struct ToolbarView: View {
             errorMessage: statusMessage,
             recoveredTranscriptionPending: showsRecoveredTranscription,
             offersDictationUndo: showsDictationUndo,
+            vocabularyPill: vocabularyPill,
             hasSuggestions: !suggestions.isEmpty,
             dictationUnavailable: !supportsDictation,
             polishUnavailable: showsPolishUnavailable,
@@ -314,6 +411,8 @@ struct ToolbarView: View {
         case .dictationUndo:
             dictationUndoButton
             Spacer()
+        case .vocabulary(let pill):
+            vocabularySlot(pill)
         case .suggestions:
             SuggestionBarView(
                 suggestions: suggestions,
@@ -358,6 +457,7 @@ struct ToolbarView: View {
             .minimumScaleFactor(0.85)
             .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity)
+            .keepsTallContentInBar()
             // Instrumentation only (#261). "The message was assigned" and
             // "a live view put it on screen" are different facts, and only
             // the first was observable — iOS keeps several controllers
@@ -385,11 +485,11 @@ struct ToolbarView: View {
     /// long-press delay. See `fanGestureDidOpen` for how the two are kept from
     /// firing on the same release.
     private var micPill: some View {
-        AnimatedMicButton(
+        // The logo's bars in ink, no pill around them (lot 1.4, « juste l'icône pleine »).
+        InkBarsMicButton(
             status: dictationStatus,
-            isPill: true,
             badge: effectiveSmartMode?.badge,
-            animatesIdleGlow: false,
+            celebrationID: dictationCelebrationID,
             onTap: {
                 guard !fanGestureDidOpen else {
                     fanGestureDidOpen = false
@@ -494,18 +594,14 @@ struct ToolbarView: View {
     /// that was settled on a device. The bar is empty at that moment anyway, and it
     /// sits directly above the first row.
     private var fanTitle: some View {
-        HStack(spacing: 5) {
-            Image(systemName: "sparkles")
-                .font(.system(size: 11, weight: .semibold))
-
-            Text(
-                "Choose a Smart Mode",
-                comment: "Toolbar title shown while the long-press Smart Mode fan is open."
-            )
-            .font(.system(size: 13, weight: .semibold))
-            .lineLimit(1)
-        }
-        .foregroundColor(.ouisprAccent)
+        // The app's menu title (lot 1.4): 13 pt, quiet, no glyph.
+        Text(
+            "Mode for the next dictation",
+            comment: "Toolbar title shown while the long-press Smart Mode fan is open, as in the app's mode menu (lot 1.4)."
+        )
+        .font(.footnote)
+        .foregroundStyle(Color.ouisprTextSecondary)
+        .lineLimit(1)
         .padding(.leading, 6)
         .frame(maxWidth: .infinity)
     }
@@ -530,7 +626,7 @@ struct ToolbarView: View {
                 .font(.system(size: 13, weight: .semibold))
                 .lineLimit(1)
         }
-        .foregroundColor(.ouisprAccent)
+        .foregroundColor(.ouisprAccentText)
         .padding(.leading, 6)
         .frame(maxWidth: .infinity)
     }
@@ -633,6 +729,13 @@ struct ToolbarView: View {
         )
     }
 
+    /// The ink at 80 % for the current scheme, as a fixed colour (see `driftingHint`).
+    private var hintInk: Color {
+        let style: UIUserInterfaceStyle = colorScheme == .dark ? .dark : .light
+        let ink = UIColor(Color.ouisprInk).resolvedColor(with: UITraitCollection(userInterfaceStyle: style))
+        return Color(uiColor: ink).opacity(0.8)
+    }
+
     /// Which way a hint's arrow points: at the control the sentence names.
     private enum HintDirection { case left, right }
 
@@ -653,19 +756,37 @@ struct ToolbarView: View {
             label
             if direction == .right { arrow }
         }
-        .font(.caption2)
-        .foregroundStyle(.secondary)
-        .opacity(0.62 + hintDrift * 0.13)
+        .font(.caption2.weight(.medium))
+        // The ink at 80 %, steady: `.secondary` breathing down to 62 % fell to about 2:1
+        // on the keyboard's grey (audit of 26 Nov 2026, n°12). About 9:1 in light and dark;
+        // only the drift says it is a hint now. Resolved against the scheme here (lot
+        // 1.14): a dynamic colour on this endlessly drifting text was not re-resolved when
+        // the appearance changed with the keyboard up (simulator: dark text on the dark
+        // keyboard until the bar was rebuilt). Reading `colorScheme` makes the change a
+        // new value SwiftUI has to draw.
+        .foregroundStyle(hintInk)
         .offset(x: sign * hintDrift)
         .padding(.leading, 6)
         .frame(maxWidth: .infinity)
         .onAppear {
+            // Reduce Motion: the hint stays still (audit of 3 Dec 2026). An endless slow
+            // drift is exactly the motion that setting asks to stop; the arrow alone still
+            // says where to look.
+            guard !reduceMotion else { return }
             // Assigned inside the animation and never reset: the hint has no other
             // states, so there is nothing here to cancel and stack the way
             // `AnimatedMicButton` has to.
             withAnimation(.easeInOut(duration: 2).repeatForever(autoreverses: true)) {
                 hintDrift = 3
             }
+        }
+        .onChange(of: reduceMotion) { _, isReduced in
+            // Turned on while the hint drifts: a non-animated assignment replaces the
+            // endless animation and parks the hint.
+            guard isReduced else { return }
+            var still = Transaction()
+            still.disablesAnimations = true
+            withTransaction(still) { hintDrift = 0 }
         }
     }
 
@@ -696,16 +817,34 @@ struct ToolbarView: View {
     }
 
     /// No Full Access: centered banner text + disabled mic on the right.
+    /// Without Full Access: the suggestions while there are any, else the notice.
+    ///
+    /// WHY suggestions first (retour 7 d'Alex, 30 nov. 2026): the notice used to take
+    /// the whole band, so a keyboard iOS reported without Full Access — even for a
+    /// moment — showed no suggestion at all while typing. The spell checker needs no
+    /// Full Access; only the mic does, and it stays greyed on the right.
     private var fullAccessBar: some View {
         ZStack {
-            HStack(spacing: 6) {
-                Image(systemName: "keyboard")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+            if !suggestions.isEmpty, suggestionMode != .idle {
+                HStack(spacing: 0) {
+                    Color.clear.frame(width: Self.evictedLeadingGuard)
+                    SuggestionBarView(
+                        suggestions: suggestions,
+                        mode: suggestionMode,
+                        onTap: { index in onSuggestionTap?(index) }
+                    )
+                    Color.clear.frame(width: max(Self.micPillWidth, 44))
+                }
+            } else {
+                HStack(spacing: 6) {
+                    Image(systemName: "keyboard")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
 
-                Text("Full access required")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    Text("Full access required")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
             }
 
             HStack {
@@ -723,7 +862,7 @@ struct ToolbarView: View {
     /// pill carries the Smart Mode fan's long press, which starts a dictation on
     /// release. This one carries nothing.
     private var disabledMic: some View {
-        AnimatedMicButton(status: .idle, isPill: true, animatesIdleGlow: false, onTap: {})
+        InkBarsMicButton(status: .idle, onTap: {})
             .disabled(true)
             .opacity(0.4)
     }
@@ -732,7 +871,7 @@ struct ToolbarView: View {
     ///
     /// The Full Access bar's footnote, secondary, minus its icon: this bar keeps the ☰
     /// on its left, so the sentence has the width between two pills and no more. One
-    /// line that shrinks a little rather than wraps, so the bar keeps its 52 pt (#166).
+    /// line that shrinks a little rather than wraps, so the bar keeps its height (#166).
     ///
     /// The copy names the device, not the chip: the user cannot act on "A12", and the
     /// onboarding already told them the reason when they added the keyboard.
@@ -771,12 +910,32 @@ struct ToolbarView: View {
             HapticFeedback.keyTapped()
             onMenuTap?()
         } label: {
-            barIcon(systemName: "line.3.horizontal", size: 17, width: Self.micPillWidth, shape: .capsule,
-                    ringed: ringsMenuForVoiceNotes)
+            menuGlyph
         }
-        .buttonStyle(GlassPressStyle())
+        .buttonStyle(GlassPressStyle(pressedScale: 0.88, pressedOpacity: 0.7))
         .simultaneousGesture(menuLongPress)
         .accessibilityLabel(Text("Keyboard menu"))
+    }
+
+    /// The ☰ as three ink bars (lot 1.13, Alex: the grey pill « incohérent avec le
+    /// design »): `InkMenuBars`, the mic's bars lying down, at the mic's size, ink and
+    /// press, with nothing around them, so the bar's two ends are one family.
+    ///
+    /// While the keyboard holds voice notes (#639) the bars take the accent, as the
+    /// glyph did inside its ring; the ring itself went with the pill, as the mic's halo
+    /// went in lot 1.4.
+    ///
+    /// The 56 × 44 slot is the mic's (`InkBarsMicButton`), so the bar's layout and the
+    /// ☰ → ✕ position do not move.
+    private var menuGlyph: some View {
+        InkMenuBars()
+            .fill(ringsMenuForVoiceNotes ? Color.ouisprAccentText : Color.ouisprInk)
+            .frame(width: InkBarsMicButton.glyphSide, height: InkBarsMicButton.glyphSide)
+            .frame(width: max(Self.micPillWidth, 44), height: 44)
+            // In a keyboard extension a touch on fully transparent pixels is not
+            // delivered (`InkBarsMicButton`): the slot needs a near-invisible fill.
+            .background(Color.black.opacity(0.001))
+            .contentShape(Rectangle())
     }
 
     /// The ☰ long press (#639): opens the panel **at recognition**, with the fan's
@@ -818,27 +977,126 @@ struct ToolbarView: View {
             HapticFeedback.keyTapped()
             onDictationUndoTap?()
         } label: {
-            HStack(spacing: 5) {
-                Image(systemName: "arrow.uturn.backward")
-                    .font(.system(size: 13, weight: .semibold))
-
+            // Ink, like the autocorrect undo (1.3 check): the bar's undo controls are
+            // one family, and a 28 pt capsule centred in the 30 pt bar lost its top.
+            HStack(spacing: 6) {
+                InkUndoArrow()
+                    .stroke(style: StrokeStyle(lineWidth: 1.65, lineCap: .round, lineJoin: .round))
+                    .frame(width: 18, height: 15)
+                    .accessibilityHidden(true)
                 Text("Undo")
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.system(size: 15))
                     .lineLimit(1)
             }
-            .foregroundColor(.ouisprAccent)
-            .padding(.horizontal, 14)
-            .frame(height: iconDiameter)
-            .background(
-                Capsule().fill(Color.ouisprAccent.opacity(0.12))
-            )
-            // Same split as `barIcon`: the capsule is what the eye sees, the 44 pt
-            // frame is what a finger hits.
+            .foregroundStyle(Color.ouisprInk)
+            .padding(.horizontal, 10)
             .frame(height: 44)
+            .background(Color.black.opacity(0.001))
             .contentShape(Rectangle())
         }
-        .buttonStyle(GlassPressStyle())
+        .buttonStyle(GlassPressStyle(pressedScale: 0.97, pressedOpacity: 0.55))
         .accessibilityLabel(Text("Undo dictation insertion"))
+    }
+
+    /// The selection's occupant: the three-cell strip, the « ↺ » after a correction, or
+    /// the single « Mémoriser » pill. They come and go in 0.15 s (a fade alone under
+    /// Reduce Motion, a fade with a slight scale otherwise).
+    @ViewBuilder
+    private func vocabularySlot(_ pill: ToolbarCentreSlot.VocabularyPill) -> some View {
+        Group {
+            switch pill {
+            case .correction(let term, let correction), .correctionMemorized(let term, let correction):
+                SelectionCorrectionStrip(
+                    term: term,
+                    correction: correction,
+                    isMemorized: pill != .correction(term: term, correction: correction),
+                    onKeep: { onSelectionKeepTap?() },
+                    onCorrect: { onSelectionCorrectTap?() },
+                    onMemorize: { onVocabularyAddTap?() },
+                    onUndoMemorize: { onVocabularyAddedTap?() }
+                )
+            case .corrected(let original, let correction):
+                Spacer(minLength: 0)
+                correctedChip(original: original, correction: correction)
+                Spacer(minLength: 0)
+            case .offer, .added:
+                Spacer(minLength: 0)
+                vocabularyPillButton(pill)
+                Spacer(minLength: 0)
+            }
+        }
+        .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.97)))
+        .animation(.easeOut(duration: 0.15), value: pill)
+    }
+
+    /// « ↶ mot » for a moment after a correction: the replacement, visible and
+    /// reversible. Ink, like the autocorrect undo in the suggestion bar (Alex, 1 Dec
+    /// 2026): the bar's undo controls are one family.
+    private func correctedChip(original: String, correction: String) -> some View {
+        Button {
+            onSelectionCorrectedTap?()
+        } label: {
+            HStack(spacing: 6) {
+                InkUndoArrow()
+                    .stroke(style: StrokeStyle(lineWidth: 1.65, lineCap: .round, lineJoin: .round))
+                    .frame(width: 18, height: 15)
+                    .accessibilityHidden(true)
+                Text(verbatim: "\u{00AB}\u{202F}\(original)\u{202F}\u{00BB}")
+                    .font(.system(size: 15))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .truncationMode(.middle)
+            }
+            .foregroundStyle(Color.ouisprInk)
+            .padding(.horizontal, 14)
+            .frame(height: 44)
+            .background(Color.black.opacity(0.001))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(GlassPressStyle(pressedScale: 0.97, pressedOpacity: 0.55))
+        .accessibilityIdentifier("kbd.selection.corrected")
+        .accessibilityLabel(Text("Corrected to \(correction). Double-tap to restore \(original)."))
+    }
+
+    /// « Ajouter au vocabulaire + », then « Ajouté ✓ » (lot 1.10), as in Wispr Flow's
+    /// "Add to Dictionary +".
+    ///
+    /// The bar's own light glass and ink, like the ☰ beside it, rather than the
+    /// accent tint of Undo: the pill offers, it does not revert anything, and it
+    /// appears on every selection, where an accent capsule would shout. « Ajouté » is
+    /// the one moment it takes the accent, because that is the confirmation. Fixed
+    /// glyph sizes and one line, so the bar cannot grow (#166).
+    private func vocabularyPillButton(_ pill: ToolbarCentreSlot.VocabularyPill) -> some View {
+        let isAdded: Bool
+        if case .added = pill { isAdded = true } else { isAdded = false }
+        let term: String
+        switch pill {
+        case .offer(let value), .added(let value), .correction(let value, _),
+             .correctionMemorized(let value, _), .corrected(let value, _):
+            term = value
+        }
+        return Button {
+            if isAdded { onVocabularyAddedTap?() } else { onVocabularyAddTap?() }
+        } label: {
+            // « Mémoriser » with the book since lot 1.0: the same words and glyph as
+            // the strip's right cell, so the action reads the same with or without a
+            // correction beside it.
+            // Ink without the glass capsule (1.3 check, capture 05): the 28 pt capsule
+            // centred in the 30 pt bar lost its top edge, and the label now reads
+            // exactly like the strip's right cell.
+            MemorizeLabel(isMemorized: isAdded)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            .padding(.horizontal, 10)
+            .frame(height: 44)
+            .background(Color.black.opacity(0.001))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(GlassPressStyle(pressedScale: 0.97, pressedOpacity: 0.55))
+        .accessibilityIdentifier(isAdded ? "kbd.vocabulary.added" : "kbd.vocabulary.add")
+        .accessibilityLabel(isAdded
+            ? Text("\(term) memorized. Double-tap to undo.")
+            : Text("Memorize \(term)"))
     }
 
     /// A dictation's text was produced and never typed, and is in OuisprApp (#860).
@@ -846,7 +1104,7 @@ struct ToolbarView: View {
     /// Accent, like Undo, because it is the other control in this slot that acts on a
     /// dictation; not red, for #313's reason. The copy names where the text is and not
     /// why it was interrupted: the cause is out of scope, and the app is the remedy.
-    /// Two lines at `.caption` fit the 52 pt bar, so the declared height cannot move
+    /// Two lines at `.caption` (about 32 pt) fit the bar's 44 pt of content, so the declared height cannot move
     /// (#166).
     private var recoveredTranscriptionBanner: some View {
         Button {
@@ -863,10 +1121,13 @@ struct ToolbarView: View {
                 Image(systemName: "arrow.up.forward.app")
                     .font(.system(size: 13, weight: .semibold))
             }
-            .foregroundColor(.ouisprAccent)
+            .foregroundColor(.ouisprAccentText)
             .padding(.horizontal, 12)
-            .frame(maxWidth: .infinity, minHeight: iconDiameter)
+            // 22 pt, not the 28 of the other pills: in the 30 pt bar a taller capsule
+            // could not be centred on the mic without losing its top (1.3 check).
+            .frame(maxWidth: .infinity, minHeight: 22)
             .background(Capsule().fill(Color.ouisprAccent.opacity(0.12)))
+            .keepsTallContentInBar()
             .frame(height: 44)
             .contentShape(Rectangle())
         }
@@ -895,7 +1156,7 @@ struct ToolbarView: View {
             .lineLimit(1)
             // The sentence is fixed and must not truncate; on the narrowest
             // supported width it gives up a little size instead. Single line
-            // either way, so the bar keeps its 52 pt (#166 and family).
+            // either way, so the bar keeps its height (#166 and family).
             .minimumScaleFactor(0.75)
             .padding(.leading, 6)
             .frame(maxWidth: .infinity)
@@ -908,16 +1169,22 @@ struct ToolbarView: View {
         )
     }
 
-    /// Both states of the left slot, at the identical 32 pt frame the language
-    /// label used, so ☰ becomes ✕ in place with no geometry change.
+    /// The panel's `✕`, in the ☰'s slot so ☰ becomes ✕ in place with no geometry
+    /// change. Bare ink like the ☰ since lot 1.13: a glass pill here would bring back
+    /// the grey capsule the ☰ just lost.
     private func panelToggleButton(systemName: String, label: Text) -> some View {
         Button {
             HapticFeedback.keyTapped()
             onPanelToggle?()
         } label: {
-            barIcon(systemName: systemName, size: 17, width: Self.micPillWidth, shape: .capsule)
+            Image(systemName: systemName)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Color.ouisprInk)
+                .frame(width: max(Self.micPillWidth, 44), height: 44)
+                .background(Color.black.opacity(0.001))
+                .contentShape(Rectangle())
         }
-        .buttonStyle(GlassPressStyle())
+        .buttonStyle(GlassPressStyle(pressedScale: 0.88, pressedOpacity: 0.7))
         .accessibilityLabel(label)
     }
 
@@ -926,9 +1193,9 @@ struct ToolbarView: View {
             HapticFeedback.keyTapped()
             onSettingsTap?()
         } label: {
-            barIcon(systemName: "gearshape", size: 19, width: iconDiameter, shape: .circle)
+            barIcon(systemName: "gearshape", size: 16)
         }
-        .buttonStyle(GlassPressStyle())
+        .buttonStyle(GlassPressStyle(pressedScale: 0.88, pressedOpacity: 0.7))
         .accessibilityLabel(Text("Open Ouispr"))
     }
 
@@ -938,72 +1205,36 @@ struct ToolbarView: View {
     /// visual echo of them, not a shared constant to be refactored away.
     private static let micPillWidth: CGFloat = 56
 
-    /// The ☰'s "voice note waiting" halo opacity (#639): the keyboard mic's resting
-    /// value (`AnimatedMicButton.startIdleAnimation`, static since #510), so the two
-    /// auras opposite each other in the bar are the same object.
-    private static let haloOpacity: Double = 0.45
+    /// Space before the centre content when the ☰ is evicted. 0 since 4 Dec 2026: the
+    /// side inset is positive now that the ends sit over the key gaps (about 12 to 19 pt
+    /// from 375 to 440 pt wide), which already keeps the content off the edge.
+    private static let evictedLeadingGuard: CGFloat = 0
 
-    /// Diameter of the round icon buttons, and the height of every bar control.
-    private var iconDiameter: CGFloat { 36 }
+    /// Height of the bar's capsule controls (the vocabulary pill, the correction cells).
+    ///
+    /// 28 pt since 1.1 (was 36, the whole bar): a capsule as tall as the bar made the
+    /// band look taller whenever one appeared, and shorter when plain suggestions came
+    /// back (retour 4 d'Alex, 30 nov. 2026). Every occupant now sits inside the band
+    /// with the same 4 pt margin; touch targets keep their 44 pt frames.
+    private var iconDiameter: CGFloat { 28 }
 
-    /// Shape of a bar icon's glass backing.
-    private enum BarIconShape { case circle, capsule }
-
-    /// Shared geometry for the bar's icon buttons: a 36 pt-tall glass backing
-    /// inside a touch target at least 44 pt on each axis.
+    /// The panel's gear: a bare ink glyph in a 44 pt touch target (lot 1.14).
     ///
-    /// WHY the two frames differ (#241 device feedback): the visible control and
-    /// the tappable region are not the same thing. The glyph sat in a bare 32 pt
-    /// frame, under the 44 pt minimum, and closing the panel measured 10 to 22
-    /// seconds per attempt on device — taps aimed at the close control landed on
-    /// the 44 pt language rows below it instead. The outer frame is what a finger
-    /// hits; the inner one is what the eye sees.
+    /// WHY the target is wider than the glyph (#241 device feedback): the glyph sat in
+    /// a bare 32 pt frame, under the 44 pt minimum, and closing the panel measured 10
+    /// to 22 seconds per attempt on device — taps aimed at the close control landed on
+    /// the 44 pt language rows below it instead. The frame is what a finger hits.
     ///
-    /// WHY glass rather than a bare glyph: against the mic's filled pill, an
-    /// unbacked icon read as unfinished rather than as a control.
-    ///
-    /// WHY the panel toggle is a capsule and the gear a circle: the toggle sits
-    /// opposite the mic and is the only thing balancing it, so it takes the mic's
-    /// pill footprint. The gear never faces the mic — it appears only in the panel
-    /// bar, where a second wide pill would compete with the toggle rather than
-    /// balance anything.
-    ///
-    /// `ringed` (#639): the ☰'s "voice notes are in the keyboard" state wears the mic pill's
-    /// own aura — `OuisprHalo`, the very view `AnimatedMicButton` draws behind its
-    /// pill, at the keyboard mic's resting values (accent, 2 pt, 0.45). Same geometry
-    /// and same layering: a 66 × 46 glass ring behind the 56 × 36 capsule, which stays
-    /// glass and neutral inside. Device feedback on #641: a stroke *inside* the
-    /// capsule made the ☰ read smaller than the mic opposite it, because the mic's
-    /// outer silhouette is its halo.
-    ///
-    /// A background, so the ☰'s layout frame does not move when the ring comes and
-    /// goes: its centre stays where the reader's and the panel's `✕` sit, and the
-    /// ring overhangs by 5 pt on each side the way the mic's does.
-    ///
-    /// While ringed, the glyph itself takes the accent too (trial approved by Pierre,
-    /// fifth round of #641): the three lines in the halo's blue say "notes are here"
-    /// even where the glass ring reads faintly. Not animated, like the halo it goes
-    /// with. Only the ☰ ever passes `ringed`: the panel's `✕` and the reader's `✕`
-    /// are drawn without it, so the blue never carries over the ☰ → ✕ morph.
-    private func barIcon(
-        systemName: String,
-        size: CGFloat,
-        width: CGFloat,
-        shape: BarIconShape,
-        ringed: Bool = false
-    ) -> some View {
+    /// WHY no glass any more: the ☰, the ✕ and the mic are ink without a backing since
+    /// lot 1.13, and a lone glass circle beside them read as another style. The
+    /// near-invisible fill keeps the whole frame tappable: a keyboard extension
+    /// delivers no touch on fully transparent pixels.
+    private func barIcon(systemName: String, size: CGFloat) -> some View {
         Image(systemName: systemName)
-            .font(.system(size: size, weight: .medium))
-            .foregroundColor(ringed ? .ouisprAccent : .ouisprPillIconSecondary)
-            .frame(width: width, height: iconDiameter)
-            .ouisprGlass(in: shape == .capsule ? AnyShape(Capsule()) : AnyShape(Circle()))
-            .background {
-                if ringed {
-                    OuisprHalo(isPill: shape == .capsule, color: .ouisprAccent,
-                               opacity: Self.haloOpacity, lineWidth: 2)
-                }
-            }
-            .frame(width: max(width, 44), height: 44)
+            .font(.system(size: size, weight: .semibold))
+            .foregroundStyle(Color.ouisprInk)
+            .frame(width: 44, height: 44)
+            .background(Color.black.opacity(0.001))
             .contentShape(Rectangle())
     }
 
@@ -1037,7 +1268,7 @@ struct ToolbarView: View {
                 )
                 .shadow(color: .black.opacity(0.18), radius: 3, x: 0, y: 1)
                 // The pill stays 28 pt tall; only the touch target grows to 44.
-                // See `barIcon` for why the two are separated.
+                // The eye's size and the finger's 44 pt are separated on purpose (#241).
                 .frame(height: 44)
                 .contentShape(Rectangle())
         }
@@ -1058,4 +1289,56 @@ struct ToolbarView: View {
             comment: "Keyboard panel pill in the last two days of the free Ouispr Pro trial. The number is the days left, 1 or 2."
         )
     }
+}
+
+/// Centres its one subview, unless that would put its top above `topGuard`: then it
+/// sits just under it. `topGuard` is where the bar's top edge falls in the 44 pt
+/// control row (22 − the control centre; negative since the 47 pt bar of 4 Dec 2026,
+/// so no guard applies), so tall content keeps its place under the bar's top
+/// edge and does not slide onto the keys.
+struct TopEdgeSafeLayout: Layout {
+    var topGuard: CGFloat = ToolbarView.controlRowHeight / 2
+        - ToolbarView.controlCentreY(inBarOfHeight: ToolbarView.toolbarHeight)
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let child = subviews.first else { return .zero }
+        let size = child.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+        return CGSize(width: proposal.width ?? size.width, height: max(size.height, proposal.height ?? 0))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let child = subviews.first else { return }
+        let size = child.sizeThatFits(ProposedViewSize(width: bounds.width, height: nil))
+        let centreY = max(bounds.midY, bounds.minY + topGuard + size.height / 2)
+        child.place(at: CGPoint(x: bounds.midX, y: centreY), anchor: .center,
+                    proposal: ProposedViewSize(width: bounds.width, height: size.height))
+    }
+}
+
+/// Lays out a bar's row of controls in the band: centred where `ToolbarView` centres
+/// its controls, with its side insets. Shared by the toolbar, the listening screen's
+/// top row and the voice note reader's header, so ✕, ✓ and the mic land on the ☰ and
+/// the mic exactly.
+struct ToolbarBandLayout: ViewModifier {
+    func body(content: Content) -> some View {
+        GeometryReader { geo in
+            content
+                .padding(.leading, ToolbarView.sideInset(forWidth: geo.size.width))
+                .padding(.trailing, ToolbarView.sideInset(forWidth: geo.size.width))
+                .frame(width: geo.size.width, height: ToolbarView.controlRowHeight)
+                .position(x: geo.size.width / 2,
+                          y: ToolbarView.controlCentreY(inBarOfHeight: geo.size.height))
+        }
+    }
+}
+
+extension View {
+    func toolbarBandLayout() -> some View { modifier(ToolbarBandLayout()) }
+
+    /// For content up to about 32 pt tall (two `.caption` lines) inside the 44 pt
+    /// control row: the row is centred about 14 pt below the bar's top edge, so tall
+    /// content would start above it and lose its top. It stays centred with the icons
+    /// while it fits, and only moves down as far as it must (1.3 check: one line sat
+    /// 6 pt low with a fixed shift).
+    func keepsTallContentInBar() -> some View { TopEdgeSafeLayout { self } }
 }
