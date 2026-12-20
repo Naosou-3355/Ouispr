@@ -18,11 +18,22 @@ public enum DictationTail {
     /// language is unknown, and coercing Western punctuation/spacing onto e.g.
     /// Chinese ("你好。" + ". ") would corrupt the text. Follow and explicit modes —
     /// and Parakeet in every mode — keep the historical separator behavior.
+    ///
+    /// French dictations also get their spelled-out numbers written as digits
+    /// (`FrenchSpokenNumbers`, Alex, 8 Dec 2026). It sits here because this is the
+    /// one rule every finished dictation already goes through, in both processes.
     public static func apply(_ text: String, policy: TranscriptionLanguagePolicy) -> String {
         guard !policy.insertsTranscriptionAsIs else { return text }
+        let text = writesFrench(policy) ? FrenchSpokenNumbers.digits(in: text) : text
         if let last = text.last, ".!?…".contains(last) {
             return text + " "
         }
         return text + ". "
+    }
+
+    /// The dictation was transcribed as French: the chosen language, or the keyboard's
+    /// when the engine follows it.
+    static func writesFrench(_ policy: TranscriptionLanguagePolicy) -> Bool {
+        (policy.sttLanguageCode ?? policy.keyboardLanguage.rawValue) == SupportedLanguage.french.rawValue
     }
 }
