@@ -605,6 +605,10 @@ class UnifiedAudioEngine: ObservableObject {
         cancelIdleRelease()
         replaceEngine()
         sessionConfigured = false
+        // The reset dropped the session, so nothing is left to un-duck; clearing the wish
+        // stops the next `configureAudioSession` from re-activating with `.duckOthers`
+        // while at rest.
+        ducksOtherAudio = false
         isInterrupted = true
         isRecording = false
         isRecordingFlag = false
@@ -919,7 +923,15 @@ class UnifiedAudioEngine: ObservableObject {
         cancelIdleRelease()
 
         if !engine.isRunning {
-            try startEngine(context: "startRecording")
+            do {
+                try startEngine(context: "startRecording")
+            } catch {
+                // The wish and the live session option were set above, so a failed start
+                // must give the music back: nothing else clears them on this path, and the
+                // user would be left with a dictation that never began and a quiet song.
+                setOtherAudioDucking(false, context: "startRecording-failed")
+                throw error
+            }
         }
         purgeState()
         isRecording = true
