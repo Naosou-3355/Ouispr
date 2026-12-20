@@ -534,6 +534,14 @@ struct SettingsView: View {
                     DictationCollectionView()
                 }
 
+                #if DEBUG
+                // Ouispr's keyboard against Apple's, on the same fixed phrases.
+                // Debug builds only: a measuring tool for us, not a feature for users.
+                NavigationLink("Banc de frappe") {
+                    TypingBenchView()
+                }
+                #endif
+
                 NavigationLink("Licenses") {
                     LicensesView()
                 }
