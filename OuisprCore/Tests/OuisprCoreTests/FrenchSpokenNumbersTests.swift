@@ -114,6 +114,86 @@ final class FrenchSpokenNumbersTests: XCTestCase {
         XCTAssertEqual(digits(text), text)
     }
 
+    // MARK: - Guards added before merge (pronouns, ordinals, « mille », durations, names)
+
+    private func assertUnchanged(_ text: String, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertEqual(digits(text), text, file: file, line: line)
+    }
+
+    func testPronounDeuxStaysInLetters() {
+        assertUnchanged("les deux sont partis")
+        assertUnchanged("Les deux.")
+        assertUnchanged("on y va, nous deux")
+        assertUnchanged("vous deux, venez")
+        assertUnchanged("à nous deux")
+        assertUnchanged("chacun des deux.")
+        assertUnchanged("ces deux")
+        assertUnchanged("tous les deux")
+    }
+
+    func testDeuxBeforeACountedNounBecomesADigit() {
+        XCTAssertEqual(digits("les deux semaines"), "les 2 semaines")
+        XCTAssertEqual(digits("ces deux jours"), "ces 2 jours")
+        XCTAssertEqual(digits("deux semaines"), "2 semaines")
+        XCTAssertEqual(digits("chacun des deux enfants"), "chacun des 2 enfants")
+    }
+
+    func testOrdinalsAreNeverHalfConverted() {
+        assertUnchanged("vingt et unième")
+        assertUnchanged("trente et unième")
+        assertUnchanged("vingt-et-unième")
+        assertUnchanged("au vingt et unième siècle")
+        assertUnchanged("le cent unième")
+        assertUnchanged("le deux cent trentième")
+        for ordinal in ["premier", "première", "deuxième", "troisième", "centième", "millième",
+                        "vingt-deuxième", "dix-septième", "quatre-vingt-dixième", "millionième"] {
+            assertUnchanged("le \(ordinal) rang")
+        }
+        XCTAssertEqual(digits("vingt et un jours"), "21 jours")
+    }
+
+    func testBareMilleIsAVagueQuantity() {
+        assertUnchanged("mille choses à faire")
+        assertUnchanged("j'ai un mille")
+        assertUnchanged("mille fois")
+        assertUnchanged("il y en a mille.")
+        assertUnchanged("les mille et une nuits")
+        XCTAssertEqual(digits("mille euros"), "1000 euros")
+        XCTAssertEqual(digits("deux mille vingt-six"), "2026")
+        XCTAssertEqual(digits("mille deux cents"), "1200")
+    }
+
+    func testHoursRuleRefusesAQuantityFollowedByAUnit() {
+        XCTAssertEqual(digits("je travaille huit heures cinq jours par semaine"),
+                       "je travaille 8 heures 5 jours par semaine")
+        XCTAssertEqual(digits("huit heures cinq fois"), "8 heures 5 fois")
+        XCTAssertEqual(digits("deux heures quinze personnes"), "2 heures 15 personnes")
+        XCTAssertEqual(digits("dix-huit heures trente"), "18h30")
+        XCTAssertEqual(digits("huit heures cinq"), "8h05")
+        XCTAssertEqual(digits("huit heures cinq."), "8h05.")
+    }
+
+    func testProperNamesAndTitlesStayInLetters() {
+        assertUnchanged("Les trois mousquetaires")
+        assertUnchanged("Six Flags")
+        assertUnchanged("Les Sept Nains")
+        assertUnchanged("Henri quatre")
+        assertUnchanged("Louis quatorze")
+        assertUnchanged("on a vu Louis quatorze à Versailles")
+        XCTAssertEqual(digits("Alex a trente ans"), "Alex a 30 ans")
+        XCTAssertEqual(digits("il a quatre-vingt-dix ans"), "il a 90 ans")
+        XCTAssertEqual(digits("Ensuite deux amis sont venus"), "Ensuite 2 amis sont venus")
+        XCTAssertEqual(digits("Louis a quatre ans"), "Louis a 4 ans")
+    }
+
+    func testGuardsAreIdempotent() {
+        for text in ["les deux sont partis", "au vingt et unième siècle", "mille choses", "mille euros",
+                     "huit heures cinq jours par semaine", "Les Sept Nains", "Henri quatre", "les deux semaines"] {
+            let once = digits(text)
+            XCTAssertEqual(digits(once), once)
+        }
+    }
+
     // MARK: - Through DictationTail
 
     private func policy(_ keyboard: SupportedLanguage, mode: TranscriptionLanguageMode = .followKeyboard) -> TranscriptionLanguagePolicy {

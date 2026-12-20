@@ -25,6 +25,19 @@ import Foundation
 /// - « à deux pas »;
 /// - two numbers said back to back (« deux trois choses »), which is an
 ///   approximation, not a sum;
+/// - the pronoun « deux » (« les deux sont partis », « nous deux », « chacun des deux »)
+///   when no counted noun follows (« les deux semaines » → 2);
+/// - ordinals built on a number (« vingt et unième », « cent unième »): a number
+///   followed by an « …ième » word or by « et unième » is never converted half way;
+/// - a bare « mille » as a vague quantity (« mille choses », « un mille »): it is
+///   converted only when a unit follows (« mille euros ») or inside a larger
+///   number (« deux mille vingt-six »);
+/// - names and titles: a number written with a capital letter inside a sentence
+///   (« Les Sept Nains »), a capitalised number followed by a capitalised word
+///   (« Six Flags »), a number after a regnal first name (« Henri quatre »,
+///   « Louis quatorze ») and a few known titles (« les trois mousquetaires »).
+///   A closed list on purpose: a capital letter alone cannot tell « Ensuite deux
+///   amis » from « Henri quatre »;
 /// - anything inside a link or an address.
 ///
 /// Formatting follows what Parakeet itself writes when it outputs digits
@@ -68,8 +81,36 @@ public enum FrenchSpokenNumbers {
         "fois", "euro", "euros", "dollars", "personnes", "gens", "enfants",
         "kilos", "kg", "km", "kilomètres", "mètres", "cm", "ou", "à", "sur", "pour"
     ]
+    /// Entries of `countFollowers` that are function words, not counted nouns.
+    static let functionWords: Set<String> = ["ou", "à", "sur", "pour"]
+    /// Units a bare « mille » may precede (« mille euros »).
+    static let milleUnits: Set<String> = [
+        "euro", "euros", "dollars", "kilomètres", "kilos", "mètres", "kg", "km", "cm",
+        "habitants", "personnes", "ans", "mots", "pages", "pas"
+    ]
     static let pluralDeterminers: Set<String> = [
         "les", "des", "ces", "mes", "tes", "ses", "nos", "vos", "leurs", "aux"
+    ]
+    /// Words after which « les deux » is the pronoun (« les deux sont partis »).
+    static let pronounDeuxFollowers: Set<String> = [
+        "sont", "ont", "est", "étaient", "avaient", "vont", "peuvent", "doivent", "veulent",
+        "seront", "auront", "iront", "font", "avons", "avez", "êtes", "sommes", "pouvons",
+        "pouvez", "allons", "allez", "voulons", "voulez", "devons", "devez", "étions", "étiez",
+        "seraient", "auraient", "iraient", "pourraient", "ne", "n", "qui", "que", "qu",
+        "se", "s", "y", "ensemble", "aussi"
+    ]
+    /// Words that make a following « deux » a pronoun when it ends the group.
+    static let pronounDeuxBefore: Set<String> = ["les", "nous", "vous", "ces", "eux", "elles"]
+    /// « chacun des deux », « l'un des deux »: the word before « des ».
+    static let oneOfThemBefore: Set<String> = ["chacun", "chacune", "un", "une", "aucun", "aucune"]
+    /// Regnal first names: « Henri quatre », « Louis quatorze ».
+    static let regnalNames: Set<String> = [
+        "henri", "louis", "charles", "philippe", "françois", "napoléon", "jean", "pie",
+        "benoît", "léon", "clément", "grégoire", "édouard", "george", "richard"
+    ]
+    /// Nouns that make a number part of a known title (« les trois mousquetaires »).
+    static let titleNouns: Set<String> = [
+        "mousquetaires", "nains", "flags", "glorieuses", "fantastiques", "samouraïs"
     ]
     static let milleIdiomFollowers: Set<String> = ["fois", "merci", "mercis", "excuses", "pardons", "et"]
 
@@ -331,10 +372,6 @@ public enum FrenchSpokenNumbers {
         let (wordIndices, spaceBefore) = words(of: tokens)
         let lowered = wordIndices.map { tokens[$0].text.lowercased() }
         let found = findNumbers(in: tokens)
-        func word(_ index: Int) -> String? {
-            lowered.indices.contains(index) ? lowered[index] : nil
-        }
-
         var replacements: [Int: (lastToken: Int, text: String)] = [:]
         for (position, number) in found.enumerated() {
             // Two numbers back to back (« deux trois choses ») stay in letters.
@@ -344,9 +381,9 @@ public enum FrenchSpokenNumbers {
                 && number.lastWord + 1 == found[position + 1].firstWord && spaceBefore[found[position + 1].firstWord]
             guard !touchesPrevious, !touchesNext else { continue }
             guard !isInsideLink(tokens, from: wordIndices[number.firstWord], to: wordIndices[number.lastWord]) else { continue }
-            guard keepsDigits(number, before: word(number.firstWord - 1),
-                              beforeThat: word(number.firstWord - 2),
-                              after: word(number.lastWord + 1)) else { continue }
+            let context = context(of: number, tokens: tokens, wordIndices: wordIndices,
+                                  lowered: lowered, spaceBefore: spaceBefore)
+            guard keepsDigits(number, context) else { continue }
             replacements[wordIndices[number.firstWord]] = (wordIndices[number.lastWord], formatted(number.value))
         }
 
@@ -364,8 +401,60 @@ public enum FrenchSpokenNumbers {
         return output
     }
 
+    /// What surrounds a number, read once so `keepsDigits` stays a pure decision.
+    struct Context {
+        var before: String?
+        var beforeThat: String?
+        var after: String?
+        /// The number ends its group: nothing follows, or punctuation does.
+        var endsGroup = true
+        /// The words just before / after are joined to the number by spaces only.
+        var beforeIsAdjacent = false
+        var beforeIsCapitalized = false
+        var numberIsCapitalized = false
+        var numberStartsSentence = true
+        var afterIsCapitalized = false
+        /// « vingt et unième »: the number is followed by « et » and an « unième ».
+        var followedByEtOrdinal = false
+    }
+
+    private static func context(of number: Found, tokens: [Token], wordIndices: [Int],
+                                lowered: [String], spaceBefore: [Bool]) -> Context {
+        func word(_ index: Int) -> String? {
+            lowered.indices.contains(index) ? lowered[index] : nil
+        }
+        func capitalized(_ index: Int) -> Bool {
+            guard wordIndices.indices.contains(index) else { return false }
+            return tokens[wordIndices[index]].text.first?.isUppercase ?? false
+        }
+        var context = Context()
+        let first = number.firstWord
+        context.before = word(first - 1)
+        context.beforeThat = word(first - 2)
+        context.after = word(number.lastWord + 1)
+        context.beforeIsAdjacent = first > 0 && spaceBefore[first]
+        context.beforeIsCapitalized = context.beforeIsAdjacent && capitalized(first - 1)
+        context.numberIsCapitalized = capitalized(first)
+        // The gap before the number: sentence-ending punctuation or the text start.
+        let firstToken = wordIndices[first]
+        if firstToken >= 1 {
+            context.numberStartsSentence = tokens[firstToken - 1].text.contains { ".!?…\n:".contains($0) }
+        }
+        let lastToken = wordIndices[number.lastWord]
+        if lastToken + 1 < tokens.count {
+            let gap = tokens[lastToken + 1]
+            context.endsGroup = !gap.text.allSatisfy { $0 == " " } || lastToken + 2 >= tokens.count
+        }
+        context.followedByEtOrdinal = context.after == "et"
+            && (word(number.lastWord + 2)?.hasPrefix("unième") ?? false)
+        let next = number.lastWord + 1
+        context.afterIsCapitalized = next < wordIndices.count && spaceBefore[next] && capitalized(next)
+        return context
+    }
+
     /// Whether a number found in the text reads better as digits in its context.
-    static func keepsDigits(_ number: Found, before: String?, beforeThat: String?, after: String?) -> Bool {
+    static func keepsDigits(_ number: Found, _ context: Context) -> Bool {
+        let before = context.before, beforeThat = context.beforeThat, after = context.after
         if number.parts.count == 1, let only = number.parts.first {
             switch only {
             case "un", "une":
@@ -377,6 +466,8 @@ public enum FrenchSpokenNumbers {
                 if !isCount, !isCounted { return false }
             case "mille":
                 if let after, milleIdiomFollowers.contains(after) { return false }
+                // A bare « mille » is a vague quantity unless a unit follows.
+                if !(after.map { milleUnits.contains($0) } ?? false) { return false }
             case "cent", "cents":
                 // « pour cent » after a number becomes « % » below.
                 if before == "pour" { return false }
@@ -384,13 +475,45 @@ public enum FrenchSpokenNumbers {
                 break
             }
         }
+        // « un mille »: parts « un » + « mille ».
+        if number.parts == ["un", "mille"] || number.parts == ["une", "mille"] { return false }
+        // Ordinals built on a number: « vingt et unième », « cent unième », « deux cent trentième ».
+        if let after {
+            if after.hasSuffix("ième") || after.hasSuffix("ièmes") { return false }
+        }
+        if context.followedByEtOrdinal { return false }
         // « tous les deux », « toutes les trois », « tous deux ».
         let afterTous = before == "tous" || before == "toutes"
             || (before == "les" && (beforeThat == "tous" || beforeThat == "toutes"))
         if afterTous, !(after.map { countFollowers.contains($0) } ?? false) { return false }
         // « à deux pas ».
         if number.value == 2, before == "à", after == "pas" { return false }
+        if isPronounDeux(number, context) { return false }
+        if isNameOrTitle(context) { return false }
         return true
+    }
+
+    /// « les deux sont », « nous deux », « chacun des deux »: « deux » standing for people or things.
+    private static func isPronounDeux(_ number: Found, _ context: Context) -> Bool {
+        guard number.parts == ["deux"], let before = context.before else { return false }
+        let isPronounContext = pronounDeuxBefore.contains(before)
+            || (before == "des" && context.beforeThat.map { oneOfThemBefore.contains($0) } ?? false)
+        guard isPronounContext else { return false }
+        return context.endsGroup || (context.after.map { pronounDeuxFollowers.contains($0) } ?? true)
+    }
+
+    /// Names and titles in which a number is part of the name (see the type documentation).
+    private static func isNameOrTitle(_ context: Context) -> Bool {
+        // « Les Sept Nains »: a capitalised number inside a sentence.
+        if context.numberIsCapitalized, !context.numberStartsSentence { return true }
+        // « Six Flags »: a capitalised number followed by a capitalised word.
+        if context.numberIsCapitalized, context.afterIsCapitalized { return true }
+        // « Henri quatre »: a regnal name right before, unless a unit follows (« Louis quatre fois »).
+        if context.beforeIsCapitalized, let before = context.before, regnalNames.contains(before),
+           !(context.after.map { countFollowers.contains($0) && !functionWords.contains($0) } ?? false) { return true }
+        // « les trois mousquetaires ».
+        if let after = context.after, titleNouns.contains(after) { return true }
+        return false
     }
 
     /// The whitespace-free chunk around a number looks like a link or an address.
@@ -421,11 +544,16 @@ public enum FrenchSpokenNumbers {
 
     // MARK: - Times, percentages, « un ou deux »
 
+    /// What a number followed by one of these counts (« 5 jours »), so « heures 5 »
+    /// before it is a quantity and not minutes (« huit heures cinq jours par semaine »).
+    private static let quantityUnits = "(?i:minutes?|min|secondes?|jours?|fois|personnes?|ans?|années?|mois"
+        + "|semaines?|euros?|dollars?|enfants|gens|heures?|kilos?|kg|km|kilomètres?|mètres?|cm|%)"
+
     /// Rewrites that need the digits already in place.
     static func finishing(_ text: String) -> String {
         var text = text
         // « 18 heures 30 » → « 18h30 » (not « 2 heures 10 minutes »).
-        text = replacing(#"\b(\d{1,2}) heures? (\d{1,2})\b(?! ?(?:minutes?|min|secondes?|%))"#, in: text) { groups in
+        text = replacing(#"\b(\d{1,2}) heures? (\d{1,2})\b(?! ?\#(quantityUnits))"#, in: text) { groups in
             guard let hour = Int(groups[1]), let minute = Int(groups[2]), hour <= 24, (1...59).contains(minute) else { return nil }
             return "\(hour)h" + String(format: "%02d", minute)
         }
@@ -435,7 +563,7 @@ public enum FrenchSpokenNumbers {
             return "\(hour)h" + (groups[2] == "demie" ? "30" : "15")
         }
         // « une heure trente » → « 1h30 ».
-        text = replacing(#"\b[Uu]ne heure (\d{1,2})\b(?! ?(?:minutes?|min|secondes?))"#, in: text) { groups in
+        text = replacing(#"\b[Uu]ne heure (\d{1,2})\b(?! ?\#(quantityUnits))"#, in: text) { groups in
             guard let minute = Int(groups[1]), (1...59).contains(minute) else { return nil }
             return "1h" + String(format: "%02d", minute)
         }
