@@ -253,24 +253,21 @@ struct ToolbarView: View {
         .frame(minHeight: Self.toolbarHeight, maxHeight: .infinity)
     }
 
-    // MARK: - Band geometry (Alex, 1 Dec 2026: Apple's ratio, icons over « a » and « p »)
+    // MARK: - Band geometry (Alex, 4 Dec 2026: ☰ between « a » and « z », mic between « o » and « p »)
 
-    /// The bar's side inset, so the end controls' centres sit over the first and last
-    /// keys of the top row, as Apple's own end icons do. Every layout's top row is ten
-    /// equal cells, so the first key's centre is a twentieth of the width in; the end
-    /// slots are `micPillWidth` wide. Negative on a phone (−6 pt at 440 pt): the slots
-    /// overhang the edge, their glyphs do not.
+    /// The bar's side inset, so the end controls' centres sit over the gap between the
+    /// top row's first two keys and its last two (Alex, 4 Dec 2026; was over the first
+    /// and last keys, 3 pt in). Every layout's top row is ten equal cells, so that gap is
+    /// one cell in from the row's edge inset; the end slots are `micPillWidth` wide. Both
+    /// glyphs are symmetric about their centre, so mirrored centres give mirrored ink.
+    /// Measured at 402 pt: the A|Z gap at 43.0 pt, which this gives exactly.
     static func sideInset(forWidth width: CGFloat) -> CGFloat {
-        width / 20 - micPillWidth / 2
+        gridRowEdgeInset + (width - 2 * gridRowEdgeInset) / 10 - micPillWidth / 2
     }
 
-    /// The glass iOS draws *above* the keyboard's own view on iOS 26+, measured on the
-    /// 6.9" simulator (iOS 27.2) and matching Alex's iPhone captures: 17 pt. It is part
-    /// of the band the eye sees, though nothing of ours can draw or be touched there.
-    static var systemStripAbove: CGFloat {
-        if #available(iOS 26, *) { return 17 }
-        return 0
-    }
+    /// The key rows' own side margin on a phone: `KeyboardView.rowEdgeInset` (3.5 pt),
+    /// mirrored here because that one is private to the vendored grid. Keep in sync.
+    static let gridRowEdgeInset: CGFloat = 3.5
 
     /// The key grid's own margin above the top row's keys (measured 5.7 pt).
     static let gridTopInset: CGFloat = 5.7
@@ -278,33 +275,21 @@ struct ToolbarView: View {
     /// The height of the controls' row, their 44 pt touch frames.
     static let controlRowHeight: CGFloat = 44
 
-    /// Where the controls' centre goes in a bar of `height`: the middle of the band the
-    /// eye sees, from the glass's top edge to the top of the keys, as Apple centres its
-    /// own icons, then `cornerClearanceDrop` lower. Never so high that a glyph would
-    /// leave the bar's top edge.
+    /// Where the controls' centre goes in a bar of `height`: halfway between the glass's
+    /// top edge and the top of the keys **when iOS draws its 17 pt strip above the
+    /// keyboard** (`systemStripAbove`), which it does in Messages and in every field after
+    /// a keyboard switch (Alex, 4 Dec 2026: « équidistance », constant). The keyboard cannot
+    /// tell whether the strip is there (view tree, window, traits all identical, measured
+    /// 3 Dec), so the one case without it (Safari's first opening) sits 8.5 pt above the
+    /// band's middle. Never so high that a glyph would leave the bar's top edge.
     static func controlCentreY(inBarOfHeight height: CGFloat) -> CGFloat {
-        let bandCentre = (height + gridTopInset - systemStripAbove) / 2
-        return max(InkBarsMicButton.glyphSide / 2, bandCentre) + cornerClearanceDrop
+        max(InkBarsMicButton.glyphSide / 2, (height + gridTopInset - systemStripAbove) / 2)
     }
 
-    /// How far below the band's centre the controls sit: 4 pt on iOS 26+, 0 before.
-    ///
-    /// Alex's iPhone, Messages, 3 Dec 2026: ☰ and the mic clipped by the keyboard's
-    /// rounded corner. Some fields come up without `systemStripAbove` (iOS or the host
-    /// decides; reproduced in the simulator on Safari's first-launch address bar), and
-    /// then the glass, with its ~28 pt corner radius, starts at our own top edge, where
-    /// the glyphs sat (☰ 2.6 pt and the mic 6 pt into the corner). The keyboard cannot
-    /// detect it: its view tree, window and the field's traits are the same with and
-    /// without the strip (measured on iOS 26.3 and 27.2). So the controls sit 4 pt lower
-    /// everywhere, the smallest drop that keeps every glyph pixel at least 4 pt clear of
-    /// the corner (4.3 pt measured) with no horizontal change, so they stay over the
-    /// first and last keys. The price, where the strip is there: 22 pt of glass above
-    /// the glyphs and 13 below instead of 18 and 17.
-    ///
-    /// A value inside the bar, not the bar's height: the declared height does not move
-    /// (#166).
-    static var cornerClearanceDrop: CGFloat {
-        if #available(iOS 26, *) { return 4 }
+    /// The glass iOS draws above the keyboard's own view on iOS 26+ in most fields: 17 pt
+    /// (measured 1 and 4 Dec 2026, simulator and Alex's iPhone).
+    static var systemStripAbove: CGFloat {
+        if #available(iOS 26, *) { return 17 }
         return 0
     }
 
@@ -333,12 +318,15 @@ struct ToolbarView: View {
     /// 5.7 of grid margin). 17 + 30 + 5.7 = 52.7. Without the glass (before iOS 26) the
     /// bar carries the whole band itself: 47.
     ///
+    /// 47 on iOS 26+ too since 4 Dec 2026 (was 30; Alex's go). Alex's video that day: at
+    /// first opening iOS gives the keyboard exactly its declared height, so with 30 the
+    /// band was 17 pt short; after a switch to Apple's keyboard and back, iOS kept Apple's
+    /// taller height and the band looked right. 30 + 17 = 47 makes the first opening look
+    /// like the return. Dictus declared 52.
+    ///
     /// Changing it changes the declared total (`computeKeyboardHeight` adds it to
     /// the grid) — a value, not when or how the height is declared (#166).
-    static var toolbarHeight: CGFloat {
-        if #available(iOS 26, *) { return 30 }
-        return 47
-    }
+    static let toolbarHeight: CGFloat = 47
 
     // MARK: - Presentations
 
@@ -788,12 +776,24 @@ struct ToolbarView: View {
         .padding(.leading, 6)
         .frame(maxWidth: .infinity)
         .onAppear {
+            // Reduce Motion: the hint stays still (audit of 3 Dec 2026). An endless slow
+            // drift is exactly the motion that setting asks to stop; the arrow alone still
+            // says where to look.
+            guard !reduceMotion else { return }
             // Assigned inside the animation and never reset: the hint has no other
             // states, so there is nothing here to cancel and stack the way
             // `AnimatedMicButton` has to.
             withAnimation(.easeInOut(duration: 2).repeatForever(autoreverses: true)) {
                 hintDrift = 3
             }
+        }
+        .onChange(of: reduceMotion) { _, isReduced in
+            // Turned on while the hint drifts: a non-animated assignment replaces the
+            // endless animation and parks the hint.
+            guard isReduced else { return }
+            var still = Transaction()
+            still.disablesAnimations = true
+            withTransaction(still) { hintDrift = 0 }
         }
     }
 
@@ -1212,9 +1212,10 @@ struct ToolbarView: View {
     /// visual echo of them, not a shared constant to be refactored away.
     private static let micPillWidth: CGFloat = 56
 
-    /// Space before the centre content when the ☰ is evicted: cancels the negative
-    /// side inset (−6 to −9 pt from 440 to 375 pt wide) and leaves about 6 pt.
-    private static let evictedLeadingGuard: CGFloat = 14
+    /// Space before the centre content when the ☰ is evicted. 0 since 4 Dec 2026: the
+    /// side inset is positive now that the ends sit over the key gaps (about 12 to 19 pt
+    /// from 375 to 440 pt wide), which already keeps the content off the edge.
+    private static let evictedLeadingGuard: CGFloat = 0
 
     /// Height of the bar's capsule controls (the vocabulary pill, the correction cells).
     ///
@@ -1299,8 +1300,8 @@ struct ToolbarView: View {
 
 /// Centres its one subview, unless that would put its top above `topGuard`: then it
 /// sits just under it. `topGuard` is where the bar's top edge falls in the 44 pt
-/// control row (22 − the control centre: 8 pt on iOS 26+, since the controls moved
-/// down by `cornerClearanceDrop`), so tall content keeps its place under the bar's top
+/// control row (22 − the control centre; negative since the 47 pt bar of 4 Dec 2026,
+/// so no guard applies), so tall content keeps its place under the bar's top
 /// edge and does not slide onto the keys.
 struct TopEdgeSafeLayout: Layout {
     var topGuard: CGFloat = ToolbarView.controlRowHeight / 2
@@ -1329,7 +1330,8 @@ struct ToolbarBandLayout: ViewModifier {
     func body(content: Content) -> some View {
         GeometryReader { geo in
             content
-                .padding(.horizontal, ToolbarView.sideInset(forWidth: geo.size.width))
+                .padding(.leading, ToolbarView.sideInset(forWidth: geo.size.width))
+                .padding(.trailing, ToolbarView.sideInset(forWidth: geo.size.width))
                 .frame(width: geo.size.width, height: ToolbarView.controlRowHeight)
                 .position(x: geo.size.width / 2,
                           y: ToolbarView.controlCentreY(inBarOfHeight: geo.size.height))

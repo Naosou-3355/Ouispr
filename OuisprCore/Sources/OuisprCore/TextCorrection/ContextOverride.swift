@@ -87,6 +87,7 @@ enum FrenchConfusion {
 
     static func replacement(lowered word: String, around neighbours: Neighbours, isWord: (String) -> Bool) -> String? {
         if let fixed = noContext(word) { return fixed }
+        if let fixed = HyphenatedWords.replacement(for: word) { return fixed }
         if word == "tas" { return tas(previous: neighbours.previous, atSentenceStart: neighbours.atSentenceStart) }
         guard let previous = neighbours.previous else { return nil }
         let beforePrevious = neighbours.beforePrevious
